@@ -189,3 +189,16 @@ Status here: items 1 and 4 are in place and tested; 2–6 are for the online ste
 42w. walkthrough.py has no inline emphasis (`**bold**` shows literally).
 43w. The game's own master output clipped at 0 dBFS when Horror beds, intros and voice stacked: the web audio template
      could include a limiter on the master bus by default.
+
+## I. From publishing
+
+44. With a custom domain the site is http-only until GitHub's certificate arrives, so the live offline/service-worker
+    check can't run yet (it needs https). Wait for `https: on`, or test with ignored certificate errors.
+45. plans.md doesn't say what the plans card's picture/Play link should be while HTTPS is pending.
+46. Live asset loads had no retry: one 503 from GitHub's CDN cost an effect for the session (and would have cost a
+    whole god's sprites). web-target.md could ask for retry-once in loaders — added here as `src/net.js`.
+47. The game folder sat on a mount owned by another user: git refused it ("dubious ownership"). Per-command
+    `GIT_CONFIG_COUNT/KEY/VALUE` env (safe.directory) avoided touching global config; no git identity was set either.
+    publish.md could mention both.
+48. Online later: the service worker caches every asset; network APIs and WebSocket endpoints must be excluded, and
+    "offline" needs a meaning for online modes.

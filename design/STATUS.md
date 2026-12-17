@@ -36,8 +36,8 @@ Plans page: yes (--no-confirm)
 - [x] 5 Build
 - [x] 6 Play-test — every screen, mode, god and stage played; 2 stories + 1 full real-key story run; 14 bugs fixed + all follow-ups; 0 console errors; 60/60 tests, harness passes. Open: ~12 s first load on slow 4G (≈80 module files → bundle), install/update checks not run, time-out/draw/double KO not played (unit-tested).
 - [x] 7 Final review — playtester + bug hunter; no must-fix; all 7 should-fix + 13 nice fixed (audio preload, round-1 call, atlas release, mash guards, quit confirm + saved runs, bundle: first title 12.1→8.6 s plain / 4.3 s gzip). 63/63 tests; harness passes (thin margins).
-- [ ] 8 Polish (+ walkthrough, trailer)
-- [ ] 9 Wrap up (+ publish)
+- [x] 8 Polish — fresh polish review, all findings fixed; walkthrough https://synapticnoise.com/plans/eldritch-clayhem/walkthrough/ ; trailer media/trailer.mp4 + https://synapticnoise.com/plans/eldritch-clayhem/trailer/
+- [x] 9 Wrap up — README (making-of), Pages workflow, published https://eldritchclayhem.synapticnoise.com/ (repo zeveck/eldritch-clayhem), gallery + plans card "Published". Cost $19.61 of $50 (estimate $35.60).
 
 ## Where things are (2026-12-17)
 
