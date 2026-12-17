@@ -1,3 +1,4 @@
+import { fetchRetry, setSrc } from '../net.js';
 // render/props.js: claygen props packed by tools/pack-props.py into one WebP
 // atlas per prop (assets/props/<name>/<name>.webp + <name>.json). Loaded once
 // and shared by the fight renderer, the Horror sequences and the results screen.
@@ -12,7 +13,7 @@ export function loadProp(name) {
   const P = { name, meta: null, img: null, ready: false, failed: false, clips: {}, promise: null };
   cache.set(name, P);
   if (typeof fetch === 'undefined') { P.failed = true; return P; }
-  P.promise = fetch(`assets/props/${name}/${name}.json`)
+  P.promise = fetchRetry(`assets/props/${name}/${name}.json`)
     .then((r) => { if (!r.ok) throw new Error(`prop ${name} ${r.status}`); return r.json(); })
     .then((m) => new Promise((res, rej) => {
       const im = new Image();
@@ -21,8 +22,7 @@ export function loadProp(name) {
         for (const [c, v] of Object.entries(m.clips)) P.clips[c] = { n: v.frames, attach: v.attach || {} };
         P.ready = true; res(P);
       };
-      im.onerror = () => rej(new Error(`prop ${name} image`));
-      im.src = `assets/props/${name}/${m.atlas.image}`;
+      setSrc(im, `assets/props/${name}/${m.atlas.image}`, () => rej(new Error(`prop ${name} image`)));
     }))
     .catch((e) => { P.failed = true; console.warn(e.message); return P; });
   return P;

@@ -1,3 +1,4 @@
+import { fetchRetry, setSrc } from '../net.js';
 // render/sprites.js: loads a god's repacked clay atlases (tools/repack.py:
 // assets/sprites/<god>/<god>.atlas.json + WebP pages) and draws one clip frame
 // about the feet anchor. Frames are stored at `store` scale (the memory rule),
@@ -10,13 +11,12 @@ const cache = new Map();
 export function loadSprites(god, base = 'assets/sprites') {
   if (cache.has(god)) return cache.get(god);
   const S = { god, ready: false, failed: false, atlas: null, pages: [], promise: null };
-  S.promise = fetch(`${base}/${god}/${god}.atlas.json`)
+  S.promise = fetchRetry(`${base}/${god}/${god}.atlas.json`)
     .then((r) => { if (!r.ok) throw new Error(`${god} atlas ${r.status}`); return r.json(); })
     .then((atlas) => Promise.all(atlas.pages.map((name) => new Promise((res, rej) => {
       const im = new Image();
       im.onload = () => res(im);
-      im.onerror = () => rej(new Error(`${god} page ${name}`));
-      im.src = `${base}/${god}/${name}`;
+      setSrc(im, `${base}/${god}/${name}`, () => rej(new Error(`${god} page ${name}`)));
     }))).then((pages) => {
       // Decode up front so the first draw of each page doesn't hitch.
       return Promise.all(pages.map((p) => (p.decode ? p.decode().catch(() => {}) : null))).then(() => {

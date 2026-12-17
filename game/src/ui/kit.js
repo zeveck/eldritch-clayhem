@@ -1,3 +1,4 @@
+import { setSrc } from '../net.js';
 // ui/kit.js: the look of every menu screen, drawn on the 1280×720 canvas:
 // palette and fonts, clay panels and buttons, key caps and controller
 // glyphs (PlayStation shapes drawn in code), arrow icons, wrapped text,
@@ -17,8 +18,7 @@ export function img(url) {
   if (!e) {
     e = { im: new Image(), ok: false, failed: false };
     e.im.onload = () => { e.ok = true; };
-    e.im.onerror = () => { e.failed = true; };
-    e.im.src = url;
+    setSrc(e.im, url, () => { e.failed = true; });
     imgs.set(url, e);
   }
   return e;

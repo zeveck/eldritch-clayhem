@@ -1,3 +1,4 @@
+import { fetchRetry, setSrc } from '../net.js';
 // ui/preview.js: a god's preview strip (tools/repack.py: <god>.preview.webp
 // + .json): the idle loop and one strike-pose frame per move, at half game
 // size. Used by the select screen, the Move List outside fights, How to Play,
@@ -14,12 +15,11 @@ export function loadPreview(god) {
   if (cache.has(god)) return cache.get(god);
   const P = { god, ready: false, failed: false, json: null, im: null, promise: null };
   const base = previewBase(god);
-  P.promise = fetch(`${base}.preview.json`).then((r) => { if (!r.ok) throw new Error('no preview'); return r.json(); })
+  P.promise = fetchRetry(`${base}.preview.json`).then((r) => { if (!r.ok) throw new Error('no preview'); return r.json(); })
     .then((json) => new Promise((res, rej) => {
       const im = new Image();
       im.onload = () => { P.json = json; P.im = im; P.ready = true; res(P); };
-      im.onerror = () => rej(new Error('no preview image'));
-      im.src = `${base}.preview.webp`;
+      setSrc(im, `${base}.preview.webp`, () => rej(new Error('no preview image')));
     }))
     .catch(() => { P.failed = true; return P; });
   cache.set(god, P);

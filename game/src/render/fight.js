@@ -1,3 +1,4 @@
+import { setSrc } from '../net.js';
 // render/fight.js: draws a fight from sim state onto the fixed 1280×720 2D
 // canvas: stage, capsule fighters (code-drawn from the same pose and boxes
 // the sim uses), projectiles, debug boxes, sparks, and the HUD (health with a
@@ -38,10 +39,10 @@ export function createFightRenderer(ctx, { label = () => '', stageUrl = 'assets/
   const stage = new Image();
   let stageOk = false;
   stage.onload = () => { stageOk = true; };
-  stage.src = stageUrl;
+  setSrc(stage, stageUrl);
   // Props and FX images the integrated gods use (claygen props: <name>.json + strip;
   // imagegen FX: one PNG). Missing files just skip the drawing.
-  const img = (src) => { const im = new Image(); im.src = src; return im; };
+  const img = (src) => { const im = new Image(); setSrc(im, src); return im; };
   const ok = (im) => im && im.complete && im.naturalWidth > 0;
   const PROPS = {};
   for (const name of ['orb', 'monolith', 'mini-shoggoth', 'wave', 'fish', 'deep-one-head', 'puddle', 'cylinder', 'dark-young', 'goat-kid', 'roots', 'mask', 'trapezohedron']) {

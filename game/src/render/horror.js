@@ -1,3 +1,4 @@
+import { setSrc } from '../net.js';
 // render/horror.js: plays the Horror finishing sequences (fight/horror/<god>.js
 // timelines) over the fight. The sim only counts frames (s.horror.t for the
 // 360f lethal finisher, s.cine.t for the 90f non-lethal one); this player turns
@@ -46,7 +47,7 @@ export const sequenceFor = (god) => SEQS[god] || SEQS.cthulhu;
 
 export function createHorrorPlayer(ctx, { gods = [], audio = null } = {}) {
   const imgs = {};
-  const img = (src) => { if (!imgs[src]) { const im = new Image(); im.src = src; imgs[src] = im; } return imgs[src]; };
+  const img = (src) => { if (!imgs[src]) { const im = new Image(); setSrc(im, src); imgs[src] = im; } return imgs[src]; };
   const ok = (im) => im && im.complete && im.naturalWidth > 0;
   const PROPS = {};
   // Props: WebP atlases (render/props.js, tools/pack-props.py), shared with the fight renderer.

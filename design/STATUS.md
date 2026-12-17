@@ -82,3 +82,9 @@ Plans page: yes (--no-confirm)
 - Trailer DONE: media/trailer.mp4 (45.6 s, 1080p30, 25.4 MB; contact .gamegen/video/trailer-contact.jpg). Added master limiter in audio.js (recordings hit 0 dBFS in Horrors/intros).
 - Walkthrough: https://synapticnoise.com/plans/eldritch-clayhem/walkthrough/ (public; one full Story run as Cthulhu on Normal, all 7 fights played by keys, 13 attempts; + Training extra for Cthulhu's Horror; gallery commit 09720a8; source .gamegen/walkthrough/)
 - GitHub preview image: to upload (none set)
+- PUBLISHED 2026-12-17: repo https://github.com/zeveck/eldritch-clayhem (public, commit 6794795), Pages workflow deploy OK, DNS CNAME added at GoDaddy. http://eldritchclayhem.synapticnoise.com/ answers 200. HTTPS: on.
+- Trailer: https://synapticnoise.com/plans/eldritch-clayhem/trailer/ (public; on the plans page, with Play now and the walkthrough link; also first on https://synapticnoise.com/trailers/; source .gamegen/trailer/; gallery commit 6c5318d)
+- Walkthrough Play now added (https://eldritchclayhem.synapticnoise.com/); plans card "Published" with Play, Plan (repo design/), Design, Art, Walkthrough, Trailer; plans README updated (gallery 6c5318d).
+- Art sheet rebuilt to link the game's own files on its site (manifest "links"; 42 MB of copies → 13 MB); card picture from the site's social card (gallery 7cea0a9).
+- Design page still uses copied mock pictures (plans.md: link them from the public repo on a rebuild; left as is).
+- Gallery: added at the top of synapticnoise.com (commit b433731), live.
