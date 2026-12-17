@@ -1,0 +1,1 @@
+{"name":"puddle","angle":"side","frame":[415,96],"anchor":[189,75],"height":0.39,"heightPx":70,"mirror":"The strips face right; flip them for left (the light flips with them).","shadow":false,"clips":{"still":{"frames":1,"fps":12,"loop":false,"attach":{"Core":{"right":[[0,-29]]}}}},"atlas":{"image":"puddle.webp","clips":{"still":[[0,0,407,90,4,3]]}}}

@@ -1,0 +1,1 @@
+{"name":"trapezohedron","angle":"side","frame":[131,96],"anchor":[66,133],"height":0.519,"heightPx":89,"mirror":"The strips face right; flip them for left (the light flips with them).","shadow":false,"clips":{"still":{"frames":1,"fps":12,"loop":false,"attach":{"Core":{"right":[[0,-85]]}}}},"atlas":{"image":"trapezohedron.webp","clips":{"still":[[0,0,121,90,5,3]]}}}

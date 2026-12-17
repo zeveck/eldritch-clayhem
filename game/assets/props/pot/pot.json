@@ -1,0 +1,1 @@
+{"name":"pot","angle":"side","frame":[137,192],"anchor":[68,182],"height":1.039,"heightPx":173,"mirror":"The strips face right; flip them for left (the light flips with them).","shadow":false,"clips":{"still":{"frames":1,"fps":12,"loop":false,"attach":{"Sapling":{"right":[[0,-170]]}}}},"atlas":{"image":"pot.webp","clips":{"still":[[0,0,117,178,10,7]]}}}

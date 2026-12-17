@@ -1,0 +1,1 @@
+{"name":"fish","angle":"side","frame":[145,96],"anchor":[86,100],"height":0.39,"heightPx":91,"mirror":"The strips face right; flip them for left (the light flips with them).","shadow":false,"clips":{"still":{"frames":1,"fps":12,"loop":false,"attach":{"Core":{"right":[[2,-48]]}}}},"atlas":{"image":"fish.webp","clips":{"still":[[0,0,135,90,5,3]]}}}

@@ -1,0 +1,1 @@
+{"name":"leaf","angle":"side","frame":[58,96],"anchor":[19,90],"height":0.26,"heightPx":88,"mirror":"The strips face right; flip them for left (the light flips with them).","shadow":false,"clips":{"still":{"frames":1,"fps":12,"loop":false}},"atlas":{"image":"leaf.webp","clips":{"still":[[0,0,48,90,5,3]]}}}

@@ -1,0 +1,1 @@
+{"name":"ice","angle":"side","frame":[453,480],"anchor":[231,439],"height":2.597,"heightPx":410,"mirror":"The strips face right; flip them for left (the light flips with them).","shadow":false,"clips":{"still":{"frames":1,"fps":12,"loop":false,"attach":{"Core":{"right":[[0,-199]]}}}},"atlas":{"image":"ice.webp","clips":{"still":[[0,0,405,448,24,16]]}}}

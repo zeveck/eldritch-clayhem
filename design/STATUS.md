@@ -1,0 +1,84 @@
+# Eldritch Clayhem
+
+## Requests
+
+1. `We want to make a 2d stop-motion/clay fighting game in which you play as 8-12 different HP Lovecraft elder gods / monsters -- some may unlock by beating story mode, perhaps as different characters. It should be a fighting game with a series of moves per elder god using typical controls. I like the Tekken for real moves, throws, and such, and Guilty Gear series for wacky interesting movies and big payoffs. Each character should have some unique/interesting attacks with special fx, and each should have a Madness and a Horror attack. If Madness lands the opponents controls are all flipped 90 or 180 degrees -- they can still do everything, but the moves are all backwards, and there's a common easy-to-do move to choose to take a fair bit of damage and restore your controls (this can't knock you out -- but could drop you extremely low). The Horror move is like a finishing move that either hurts a lot or has a whole finishing sequence if it's enough to take the opponent out. But, it's all madness, special fx, warping screens, and such -- not actual violence. It should be playable against the computer and against another local player. There should be a story mode that leverages Lovecraft lore. Characters should look cool and have plenty of good animations for their moves and such. The opponents should have brief intro animations and victory/loss screens and such. Keep in mind we'll want to support 2 player via a server, probably Cloudflare, but we'll add that after we nail down the local game, just worth keeping in mind as you design/impl. --share-design --budget 50 --art-sheet --walkthrough --trailer --gamepad --controls --feedback --target desktop --publish --no-confirm`
+2. (mid-run note) `When you pause you should be able to see the moves of the current players. There should probably be a training mode where you can practice your moves against a dummy opponent. When you play the computer in story mode of 1 v CPU the computer should fight well but with a reasonable/typically difficulty ramp as you progress through a story / 1vCPU run.`
+
+## Settings
+
+- Platform: desktop (`--target desktop` isn't an engine; read as `--platform desktop`, target web, which `--publish` needs)
+- Target: web
+- 3D: no
+- Stop-motion: yes (2D clay sprites from claygen)
+- Gamepad: yes
+- Controls: changeable
+- Feedback: on
+- Budget: $50
+- Rounds: 2
+- Share design: page (mockups $5)
+- Art sheet: yes · Walkthrough: yes · Trailer: yes
+- Publish: yes (GAMEGEN_DOMAIN synapticnoise.com, gallery zeveck/synapticnoise, plans synapticnoise.com/plans, making-of on, DNS godaddy)
+- No-confirm: yes
+- Credit: Rich Conlan (from GAMEGEN_CREDIT)
+- ElevenLabs tier: creator (paid; no audio credit required)
+- Available: imagegen2 (OpenAI), nanogen (Gemini), audiogen (ElevenLabs), claygen, anim8gen, playwright-cli, ffmpeg (installed this run), Pillow (installed this run)
+
+Plans page: yes (--no-confirm)
+
+## Phases
+
+- [x] 1 Brief — design/BRIEF.md: 18-item checklist from the request
+- [x] 2 Design — large scope: 9 gods (6 + 3 unlocks), story/ladder/versus/vs CPU/training, Madness/Snap Out/Horror
+- [x] 3 Design review — 2 rounds, converged (REVIEW_LOG.md). Concepts: 9 accepted (3 re-rolled); R'lyeh stage v2 accepted. Spent $0.72.
+- [x] 3b Design shared: https://synapticnoise.com/plans/eldritch-clayhem/design/ as a page on the plans page (card "Planned" at https://synapticnoise.com/plans/; gallery commit 57c907d). Pages public; plan-file links open only for people with access (private gallery repo). Was: Share design page on the plans page (gallery repo zeveck/synapticnoise is PRIVATE: plan file links open only for people with access; pages public) + plans card "Planned"
+- [x] 4 Art, clay sculpting, audio — 9 clay gods (24 clips each), 26 props, 9 portraits, title scene, 9 stages, 9 horror backdrops, 3 prologue + 9 endings, 14 music, 92 sfx, 28 announcer + 12 narration. $19.61. (Art sheet: https://synapticnoise.com/plans/eldritch-clayhem/art/ , on the plans page, public; gallery commit b353d2e)
+- [x] 5 Build
+- [x] 6 Play-test — every screen, mode, god and stage played; 2 stories + 1 full real-key story run; 14 bugs fixed + all follow-ups; 0 console errors; 60/60 tests, harness passes. Open: ~12 s first load on slow 4G (≈80 module files → bundle), install/update checks not run, time-out/draw/double KO not played (unit-tested).
+- [x] 7 Final review — playtester + bug hunter; no must-fix; all 7 should-fix + 13 nice fixed (audio preload, round-1 call, atlas release, mash guards, quit confirm + saved runs, bundle: first title 12.1→8.6 s plain / 4.3 s gzip). 63/63 tests; harness passes (thin margins).
+- [ ] 8 Polish (+ walkthrough, trailer)
+- [ ] 9 Wrap up (+ publish)
+
+## Where things are (2026-12-17)
+
+- Phase 4/5 started in parallel (Build order step 1):
+  - Sculpt pass: done (see below).
+  - Audio: 14 music, 34 common sfx, 28 announcer lines (share $16). Per-god sfx + narration later.
+  - Stages: 8 stages + 7 glows + logo mark (share $4).
+  - Engine foundations: sim, input, capsules, render, warp pass, AI, tests (game/src, tests/).
+  - Design page + plans card on synapticnoise.com/plans.
+- Next: vertical slice (Shoggoth + Cthulhu: clip contracts, 24 clips, sprites, repack, boxes) once their sculpts and the engine land.
+- Sculpt pass done for all 9 gods (≤30k tris each, staging turn, idle fps 8). Silhouette check: .gamegen/candidates/silhouettes.png — all nine read apart in solid black at game scale.
+- Follow-ups for animation pass: Nyarlathotep's nemes reads as a striped beehive → reshape into a flared headcloth with lappets to the shoulders; its three eyes show only in poses with `eyes: {move:[0,0,0.045]}` → "unmasked" boss draws the eyes as a code overlay at `Head`. Elder Thing M (wing) is short: step-in in code. Dagon H tail needs a spin/overhead swing to reach front.
+- Animation pass: shoggoth DONE (design/clips/shoggoth.md; sprites .gamegen/candidates/sprites/shoggoth/G1-G4, sizes 330/351/383/346; skirt rim 20-34 px below anchor: hurtbox floor = anchor). cthulhu DONE (design/clips/cthulhu.md; G1-G4 sizes 495/520/468/481; ≈119.5 MB → storage scale ≈0.92). Engine foundations DONE (26 tests pass; boss harness ≈2% at 1400 HP, being tuned). Slice integration running (progress: .gamegen/progress/slice.md).
+- Props DONE: 26 in game/assets/props/<name>/ (strips <name>-<clip>.png + <name>.json; one-shots hold last frame). 16 MB PNG → convert to WebP atlases via repack before ship. Leaf draw at 55 px; Esoteric Order puddles scaled down in code; ice alpha 0.85. Sheet: .gamegen/candidates/props/with-gods.png
+- Vertical slice PASSED (2026-12-17): Cthulhu vs Shoggoth on R'lyeh with clay sprites, generated boxes, CPU. tests 34/34; Cthulhu 108.7 MB @ store 0.92, Shoggoth 90.8 MB; 60 fps normal play (≈31 fps under warp on software GL — re-measure on GPU; consider half-res warp); boss HP 1100, L7 think 9 → beatable 31.5%. Open: L3 vs masher 65.5% (target 80), L6>L5 57–60% → balance phase. Shots: .gamegen/slice/.
+- Animation pass for the other 7 running in parallel (progress: .gamegen/progress/anim-<god>.md). Nyarlathotep's nemes being reshaped first.
+- Not a git repo: no milestone commits.
+- Story DONE: design/STORY.md, game/src/story-text.js, horror ×9, prologue ×3, endings ×9, narration ×12 (Lou). $1.33. Redo ending-nyarlathotep after his nemes reshape (still shows the old beehive).
+- Anim DONE yogsothoth (design/clips/yogsothoth.md; G1-4 sizes 413/390/430/421; ≈84 MB alpha; The Key rewinds on hit only — design to confirm).
+- Anim DONE elderthing (G1-4 417/377/344/366; ≈72 MB; 5M in-clip step-in ≈29 px).
+- Anim DONE dagon (G1-4 424/458/426/451; ≈98.8 MB alpha — close to gate; tail H strikes are full spins; throw from RightHand).
+- Anim DONE migo (G1-4 284/290/286/332; ≈36 MB; 5H short ≈92 px → give 5H a code step-in; 5E overhead needs smear).
+- Anim DONE king (G1-4 449/533/507/445; ≈96 MB; pushbox half ≈100; throw from RightHand/LeftHand midpoint; Horror bow frames 9,10 held,11).
+- Anim DONE shub (169 frames, lean loops; G1-4 443/464/447/467; 114.9 MB alpha → store ≈0.94; asymmetric pushbox front 160/back 220; throw launch from frame-4 Strike_L point).
+- Anim DONE nyarlathotep (25 clips incl. walkoff; G1-4 417/415/372/387; ≈68 MB; nemes reshaped OK). ALL 9 ANIMATED. Integration batch A (yog, elderthing) running; next B (dagon, migo), C (king, shub, nyarlathotep).
+- Portraits ×9, title scene, ending-nyarlathotep redo, app icons running: .gamegen/progress/portraits.md
+- Screens & modes (title, menus, select, story, ladder, versus, training, pause move list, controls, settings, gallery, credits, feedback, SW) running: .gamegen/progress/screens.md
+- Integration A DONE (yog 89.4 MB, elderthing 78.3 MB; 40 tests; Yog dominates 85-100%, Elder Thing 5-30% → balance pass). Integration B (dagon, migo, king, shub, nyarlathotep) running: .gamegen/progress/integrate-b.md. Horror timelines (fight/horror/*.js) still placeholder → after B.
+- Portraits ×9, title.jpg/.webp, ending-nyarlathotep redo, icons DONE ($12.65 total).
+- Per-god sfx ×58 DONE ($6.96; total $19.61): game/src/sfx-names.js. Not ear-checked; wire into fight audio after integration B (dagon sp3 may have 2 slaps).
+- Screens & modes DONE (59 shots in design/screenshots/; 0 console errors). Follow-ups: Move List pictures all show the idle frame → use each move's strike-pose frame; select/results preview scale (Mi-Go tiny); "Flawless" after hook wins; unmasked boss name + eyes overlay; shake respects reduced motion; sim helper for training refills; social card.
+- Integration B DONE (all 9 playable; 58 tests). Running: Horror finishers (.gamegen/progress/horror.md) + balance pass (.gamegen/progress/balance.md). Then Phase 6 play-test.
+- Horror finishers DONE (fx/treat.js, fight/horror/*.js, render/horror.js, tools/horror.html; 9x9 .gamegen/horror/9x9.jpg checked; ~56 fps sw GL). horrorKO reset bug passed to balance helper.
+- Balance DONE: all 9-god harness checks pass (same-level 40–60 at L4/L7; ramp ≥61; L3>masher 82.5; bosses 22/26.5/22; Dread 31 s; Horrors 0.65). tests 60/60. Per-god sfx all wired. BUILD COMPLETE → Phase 6 play-test.
+- Phase 6 play-test DONE (.gamegen/progress/playtest.md): all follow-ups fixed (Move List strike poses, select/results display scale, real-only Flawless, 'Nyarlathotep Unmasked' HUD, shake follows warps, sim.refill, props -> WebP atlases 16 MB -> 1.2 MB via tools/pack-props.py + render/props.js, R'lyeh Rising uses the claygen monolith, social card + design/github-preview.png). Plus: title art loads first, one-frame VS flash, rematch hint, training panel overlaps, Move List overflow, Continue on Easy on Easy runs, victory pose under title, pad-aware arrow prompts, offline atlas probe. Whole story New Game -> ending played with real keys. tests 60/60, nine-god harness passes. Open: PWA update/install checks not run; first load ~12 s on slow 4G (module graph).
+- Phase 7 final review running: playtester + bug hunter (fresh, independent; findings → .gamegen/review-final/).
+- Bug hunter: no crash/soft-lock/save loss; should-fix: first-play sounds dropped (lazy audio), round-1 never announced, atlases never released (+1 GB), mashing skips ending/unlock; nice: horror bed over pause, disconnect-while-paused resumes, null save fields, KeyM bindable, open-all vs CPU, Devices P1 reset.
+- Playtester: strong, finished; should-fix: first announcer/sfx silent (same as bug hunter), round 1 never announced, unlock card clips Nyarlathotep, quit story has no confirm + run not saved; nice: Madness marker over fighter, Horror banner name, double HORROR!, howto re-ask, select Move List hold/toggle, Shub CPU spams 214H, Yog boss reply. → fix round running.
+- Phase 8: polish reviewer running (fresh); art sheet building + publishing to plans page (.gamegen/progress/art-sheet.md).
+- Polish review: no must-fix; should-fix: phone notice colours, results/continue loser clipped, quotes repeat, training pause footer overlaps, pad glyph family inconsistent, devices key-test exits on Medium, VS portrait bottom/Dagon tail/unlock blur; + ~17 nice. Fix round running.
+- Polish fixes DONE (7 should-fix + all nice; 63/63). Art sheet: https://synapticnoise.com/plans/eldritch-clayhem/art/ (gallery b353d2e). Walkthrough + trailer running.
+- Trailer DONE: media/trailer.mp4 (45.6 s, 1080p30, 25.4 MB; contact .gamegen/video/trailer-contact.jpg). Added master limiter in audio.js (recordings hit 0 dBFS in Horrors/intros).
+- Walkthrough: https://synapticnoise.com/plans/eldritch-clayhem/walkthrough/ (public; one full Story run as Cthulhu on Normal, all 7 fights played by keys, 13 attempts; + Training extra for Cthulhu's Horror; gallery commit 09720a8; source .gamegen/walkthrough/)
+- GitHub preview image: to upload (none set)

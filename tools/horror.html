@@ -1,0 +1,53 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><title>Horror sequences</title>
+<base href="../game/">
+<style>@font-face { font-family: 'Grenze Gotisch'; src: url('fonts/GrenzeGotisch.ttf'); font-weight: 100 900; }
+@font-face { font-family: 'Fredoka'; src: url('fonts/Fredoka.ttf'); font-weight: 300 700; }</style>
+<style>body{margin:0;background:#111;color:#ddd;font:14px sans-serif} canvas{display:block;width:1280px;height:720px} #ui{padding:6px}</style>
+</head><body>
+<div id="ui">god <select id="god"></select> victim <select id="vic"></select> t <input id="t" type="range" min="0" max="359" value="0" style="width:600px"> <span id="tv"></span>
+ <label><input type="checkbox" id="cine"> non-lethal</label> <label><input type="checkbox" id="mir"> mirrored</label> <button id="play">play</button></div>
+<canvas id="c" width="1280" height="720"></canvas>
+<script type="module">
+// tools/horror.html: plays any Horror finishing sequence on any victim
+// (render/horror.js, fight/horror/<god>.js) at any frame, without a fight.
+// window.renderAt(god, victim, t, { cine, mirror, effects }) is used by the
+// 9×9 contact-sheet script.
+import { loadSprites, spritesFor } from './src/render/sprites.js';
+import { createHorrorPlayer, sequenceFor } from './src/render/horror.js';
+import { stats } from './src/fx/treat.js';
+window.treatStats = stats;
+const GODS = ['cthulhu', 'dagon', 'shub', 'shoggoth', 'migo', 'elderthing', 'nyarlathotep', 'king', 'yogsothoth'];
+const ctx = document.getElementById('c').getContext('2d');
+for (const g of GODS) loadSprites(g);
+const player = createHorrorPlayer(ctx, { gods: GODS });
+const $ = (id) => document.getElementById(id);
+for (const g of GODS) { $('god').add(new Option(g, g)); $('vic').add(new Option(g, g)); }
+$('vic').value = 'shoggoth';
+document.fonts.load('700 40px "Grenze Gotisch"'); document.fonts.load('600 20px Fredoka');
+window.ready = () => document.fonts.check('700 40px "Grenze Gotisch"') && GODS.every((g) => spritesFor(g)?.ready) && player.loaded();
+window.renderAt = (god, victim, t, o = {}) => {
+  const sc = { q: sequenceFor(god), mir: !!o.mirror, caster: { god, S: spritesFor(god) }, victim: { god: victim, S: spritesFor(victim) } };
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  ctx.fillStyle = '#000'; ctx.fillRect(0, 0, 1280, 720);
+  if (o.cine) player.drawCineAt(sc, t, o.effects || 'full'); else player.drawAt(sc, t, o.effects || 'full');
+  return true;
+};
+window.timeIt = (god, victim, n = 360) => {
+  stats.bakes = 0; stats.ms = 0;
+  // cold: the whole sequence once (bakes included); warm: again (cached); worst warm frame
+  let t0 = performance.now(), worst = 0;
+  for (let t = 0; t < n; t++) window.renderAt(god, victim, t);
+  const cold = performance.now() - t0;
+  t0 = performance.now();
+  for (let t = 0; t < n; t++) { const a = performance.now(); window.renderAt(god, victim, t); const d = performance.now() - a; if (d > worst) { worst = d; window.worstT = t; } }
+  const b = { ...stats };
+  return { bakes: b.bakes, bakeMs: Math.round(b.ms), cold: Math.round(cold), warm: +((performance.now() - t0) / n).toFixed(2), worst: +worst.toFixed(1), at: window.worstT };
+};
+window.sheetT = (god) => sequenceFor(god).sheetT ?? 359;
+const draw = () => { $('tv').textContent = $('t').value; renderAt($('god').value, $('vic').value, +$('t').value, { cine: $('cine').checked, mirror: $('mir').checked }); };
+for (const id of ['god', 'vic', 't', 'cine', 'mir']) $(id).addEventListener('input', draw);
+let playing = null;
+$('play').onclick = () => { if (playing) { clearInterval(playing); playing = null; return; } playing = setInterval(() => { const max = $('cine').checked ? 89 : 359; $('t').value = (+$('t').value + 1) % (max + 1); draw(); }, 1000 / 60); };
+const wait = setInterval(() => { if (window.ready()) { clearInterval(wait); draw(); } }, 200);
+</script></body></html>

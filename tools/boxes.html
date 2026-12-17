@@ -1,0 +1,136 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Eldritch Clayhem: boxes viewer</title>
+<style>
+  body { margin: 0; background: #15111f; color: #efe3c8; font: 14px system-ui, sans-serif; }
+  header { padding: 8px 12px; display: flex; gap: 12px; align-items: center; flex-wrap: wrap; background: #1f1830; }
+  select, button, input { font: inherit; }
+  canvas { display: block; margin: 8px auto; background: #2a2340; }
+  .key span { display: inline-block; width: 12px; height: 12px; margin: 0 4px -2px 10px; border: 2px solid; }
+  #info { padding: 0 12px; font-family: ui-monospace, monospace; white-space: pre; }
+</style>
+</head>
+<body>
+<header>
+  <label>God <select id="god"><option>cthulhu</option><option>shoggoth</option><option>yogsothoth</option><option>elderthing</option><option>dagon</option><option>migo</option><option>king</option><option>shub</option><option>nyarlathotep</option></select></label>
+  <label>View <select id="view"><option value="sheet">contact sheet: every active frame</option><option value="clip">one clip</option><option value="all">every frame of every clip</option></select></label>
+  <label>Clip <select id="clip"></select></label>
+  <label>Frame <input id="frame" type="range" min="0" max="0" value="0"> <span id="fl">0</span></label>
+  <button id="play">Play</button>
+  <label><input id="mirror" type="checkbox"> facing left</label>
+  <span class="key"><span style="border-color:#5aaaff"></span>hurt<span style="border-color:#ff3c3c"></span>hit<span style="border-color:#ffdc3c"></span>pushbox<span style="border-color:#fff"></span>anchor / floor</span>
+</header>
+<div id="info"></div>
+<canvas id="c" width="1600" height="900"></canvas>
+<script type="module">
+// tools/boxes.html: plays each clip with its generated boxes (fight/data/<god>.boxes.js),
+// the move file's overrides, and a contact sheet of every active frame per god.
+// Serve the project root (python3 -m http.server) and open /tools/boxes.html.
+import { loadSprites, drawFrame } from '../game/src/render/sprites.js';
+import { getSet } from '../game/src/fight/roster.js';
+
+const $ = (id) => document.getElementById(id);
+const cv = $('c'), ctx = cv.getContext('2d');
+let S = null, set = null, playing = false, t = 0;
+
+// Active clip frames → [{ move, frame, hit (override or generated) }].
+function activeFrames() {
+  const out = [];
+  for (const m of Object.values(set.moves)) {
+    const fr = [...new Set(m.poses.active)];
+    for (const f of fr) out.push({ move: m.id, clip: m.clip, frame: f, kind: m.kind });
+    if (m.grab) out.push({ move: m.id + ' (grab ' + m.grab.poses[0] + '…)', clip: m.clip, frame: m.grab.poses[0], kind: 'grab' });
+  }
+  return out;
+}
+function boxesOf(clip, frame, moveId) {
+  const fr = set.boxes.clips[clip].frames[frame];
+  let hurt = fr.hurt, hit = fr.hit;
+  const go = set.boxOverrides[clip]?.[frame];
+  if (go) { hurt = go.hurt || hurt; hit = go.hit || hit; }
+  const mo = moveId && set.moves[moveId]?.boxes?.[frame];
+  if (mo) { hurt = mo.hurt || hurt; hit = mo.hit || hit; }
+  return { hurt, hit, tip: fr.tip, core: fr.core };
+}
+function cell(x, y, z, clip, frame, label, moveId) {
+  const facing = $('mirror').checked ? -1 : 1;
+  const fl = y;
+  ctx.strokeStyle = 'rgba(255,255,255,0.35)'; ctx.lineWidth = 1;
+  ctx.beginPath(); ctx.moveTo(x - 260 * z, fl); ctx.lineTo(x + 260 * z, fl); ctx.stroke();
+  drawFrame(ctx, S, clip, frame, x, y, facing, z);
+  const b = boxesOf(clip, frame, moveId);
+  const R = (bx) => [x + (facing > 0 ? bx[0] : -(bx[0] + bx[2])) * z, y + bx[1] * z, bx[2] * z, bx[3] * z];
+  ctx.lineWidth = 2;
+  ctx.strokeStyle = '#5aaaff'; ctx.fillStyle = 'rgba(90,170,255,0.12)';
+  for (const bx of b.hurt) { ctx.fillRect(...R(bx)); ctx.strokeRect(...R(bx)); }
+  ctx.strokeStyle = '#ff3c3c'; ctx.fillStyle = 'rgba(255,60,60,0.3)';
+  for (const bx of b.hit) { ctx.fillRect(...R(bx)); ctx.strokeRect(...R(bx)); }
+  const st = clip.startsWith('2') || clip === 'crouch' ? 'crouch' : clip.startsWith('j') ? 'air' : 'stand';
+  ctx.strokeStyle = '#ffdc3c'; ctx.setLineDash([5, 4]); ctx.strokeRect(...R(set.pushbox[st])); ctx.setLineDash([]);
+  if (b.tip) { ctx.fillStyle = '#ffdc3c'; ctx.beginPath(); ctx.arc(x + b.tip[0] * facing * z, y + b.tip[1] * z, 4, 0, 7); ctx.fill(); }
+  ctx.fillStyle = '#fff'; ctx.fillRect(x - 3, y - 3, 6, 6);
+  ctx.font = `${Math.max(11, 14 * z)}px system-ui`; ctx.fillStyle = '#efe3c8'; ctx.textAlign = 'center';
+  ctx.fillText(label, x, y + 30 * z); ctx.textAlign = 'left';
+}
+function grid(items, cols) {
+  const rows = Math.ceil(items.length / cols);
+  const cw = 820, ch = 600; // a cell's world size in px at game scale
+  const z = Math.min(1, 1600 / (cols * cw));
+  cv.width = 1600; cv.height = Math.ceil(rows * ch * z) + 20;
+  ctx.fillStyle = '#2a2340'; ctx.fillRect(0, 0, cv.width, cv.height);
+  items.forEach((it, i) => {
+    const cx = (i % cols) * cw * z + cw * z * 0.45, cy = Math.floor(i / cols) * ch * z + ch * z * 0.82;
+    cell(cx, cy, z, it.clip, it.frame, it.label, it.move);
+  });
+}
+function draw() {
+  if (!S || !S.ready) return;
+  const view = $('view').value;
+  if (view === 'sheet') {
+    grid(activeFrames().map((a) => ({ ...a, label: `${a.move}: ${a.clip}[${a.frame}]` })), 4);
+  } else if (view === 'all') {
+    const items = [];
+    for (const [clip, c] of Object.entries(set.boxes.clips)) c.frames.forEach((_, i) => items.push({ clip, frame: i, label: `${clip}[${i}]` }));
+    grid(items, 8);
+  } else {
+    cv.width = 1600; cv.height = 900;
+    ctx.fillStyle = '#2a2340'; ctx.fillRect(0, 0, 1600, 900);
+    const clip = $('clip').value, f = +$('frame').value;
+    cell(800, 760, 1.4, clip, f, `${clip}[${f}]`, null);
+    const b = boxesOf(clip, f);
+    $('info').textContent = `hurt ${JSON.stringify(b.hurt)}\nhit  ${JSON.stringify(b.hit)}\ntip ${JSON.stringify(b.tip)} core ${JSON.stringify(b.core)}`;
+  }
+}
+async function load() {
+  const god = $('god').value;
+  set = getSet(god);
+  S = loadSprites(god, '../game/assets/sprites');
+  await S.promise;
+  $('clip').innerHTML = Object.keys(set.boxes.clips).map((c) => `<option>${c}</option>`).join('');
+  pickClip();
+  $('info').textContent = `${god}: store ${S.atlas.store}, decoded ${S.atlas.decodedMB} MB, ${S.atlas.pages.length} pages`;
+  draw();
+  window.__boxesReady = god;
+}
+function pickClip() { $('frame').max = set.boxes.clips[$('clip').value].frames.length - 1; $('frame').value = 0; $('fl').textContent = '0'; }
+$('god').onchange = load;
+$('view').onchange = draw;
+$('mirror').onchange = draw;
+$('clip').onchange = () => { $('view').value = 'clip'; pickClip(); draw(); };
+$('frame').oninput = () => { $('fl').textContent = $('frame').value; $('view').value = 'clip'; draw(); };
+$('play').onclick = () => { playing = !playing; $('play').textContent = playing ? 'Stop' : 'Play'; $('view').value = 'clip'; };
+setInterval(() => {
+  if (!playing) return;
+  const n = +$('frame').max + 1;
+  $('frame').value = (+$('frame').value + 1) % n; $('fl').textContent = $('frame').value; draw();
+}, 1000 / 12);
+const q = new URLSearchParams(location.search);
+if (q.get('god')) $('god').value = q.get('god');
+if (q.get('view')) $('view').value = q.get('view');
+if (q.get('mirror')) $('mirror').checked = true;
+load();
+</script>
+</body>
+</html>

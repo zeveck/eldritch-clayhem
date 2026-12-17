@@ -1,0 +1,4 @@
+User-agent: *
+Allow: /
+
+Sitemap: https://eldritchclayhem.synapticnoise.com/sitemap.xml

@@ -1,0 +1,1 @@
+{"name":"planet","angle":"side","frame":[503,300],"anchor":[251,322],"height":1.623,"heightPx":277,"mirror":"The strips face right; flip them for left (the light flips with them).","shadow":false,"clips":{"still":{"frames":1,"fps":12,"loop":false,"attach":{"Core":{"right":[[0,-173]]}}}},"atlas":{"image":"planet.webp","clips":{"still":[[0,0,471,278,16,11]]}}}

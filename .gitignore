@@ -1,0 +1,14 @@
+.env
+.gamegen/
+.anim8gen/
+assets/anim8gen/
+.playwright/
+.*-history.jsonl
+__pycache__/
+node_modules/
+.DS_Store
+.claude/
+.devcontainer/
+.nanogen-history/
+.audiogen-voices.json
+.vscode/

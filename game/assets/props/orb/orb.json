@@ -1,0 +1,1 @@
+{"name":"orb","angle":"side","frame":[99,96],"anchor":[50,93],"height":0.39,"heightPx":89,"mirror":"The strips face right; flip them for left (the light flips with them).","shadow":false,"clips":{"still":{"frames":1,"fps":12,"loop":false,"attach":{"Core":{"right":[[0,-45]]}}}},"atlas":{"image":"orb.webp","clips":{"still":[[0,0,89,90,5,3]]}}}

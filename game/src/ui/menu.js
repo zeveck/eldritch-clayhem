@@ -1,0 +1,106 @@
+// ui/menu.js: a list of clay buttons worked by mouse, keyboard and
+// controller. Items: { id, label, hint?, disabled?, value?: () => string,
+// left?/right?: () => void (for settings rows), pick?: () => void }.
+// The focused button has a bright outline and a small sigil pointer.
+
+import { PAL, FONT, clay, text } from './kit.js';
+
+export function createMenu(items, { x = 640, y = 260, w = 420, h = 54, gap = 12, align = 'center', font = 28, dev = 'any', cols = 1, colGap = 20, visible = 0 } = {}) {
+  const m = {
+    items, focus: Math.max(0, items.findIndex((i) => !i.disabled)), x, y, w, h, gap, dev, cols, colGap, t: 0, hover: -1, scroll: 0,
+    visibleRow(i) { return !visible || (i >= m.scroll && i < m.scroll + visible); },
+    rect(i) {
+      const c = i % cols, r = Math.floor(i / cols) - (visible ? m.scroll : 0);
+      const totalW = cols * w + (cols - 1) * colGap;
+      const x0 = (align === 'center' ? x - totalW / 2 : x) + c * (w + colGap);
+      return [x0, y + r * (h + gap), w, h];
+    },
+    move(d) {
+      const n = items.length;
+      let i = m.focus;
+      for (let k = 0; k < n; k++) { i = (i + d + n) % n; if (!items[i].disabled && !items[i].hidden) break; }
+      if (i !== m.focus) { m.focus = i; m.onMove?.(); }
+      m.keepInView();
+    },
+    keepInView() {
+      if (!visible) return;
+      if (m.focus < m.scroll) m.scroll = m.focus;
+      if (m.focus >= m.scroll + visible) m.scroll = m.focus - visible + 1;
+    },
+    // Returns 'back' if back was pressed, or the picked item.
+    update(nav) {
+      m.t++;
+      let out = null;
+      const it = () => items[m.focus];
+      for (const e of nav.events) {
+        if (!nav.from(e, dev)) continue;
+        if (e.a === 'up') m.move(-cols);
+        else if (e.a === 'down') m.move(cols);
+        else if (e.a === 'left') { if (it()?.left) { it().left(); m.onMove?.(); } else if (cols > 1) m.move(-1); }
+        else if (e.a === 'right') { if (it()?.right) { it().right(); m.onMove?.(); } else if (cols > 1) m.move(1); }
+        else if (e.a === 'confirm' || e.a === 'space') { if (it() && !it().disabled) out = it(); }
+        else if (e.a === 'back' && !out) out = 'back';
+      }
+      // mouse
+      const ms = nav.mouse;
+      m.hover = -1;
+      if (visible && ms.wheel) { m.scroll = Math.max(0, Math.min(items.length - visible, m.scroll + ms.wheel)); }
+      for (let i = 0; i < items.length; i++) {
+        if (items[i].hidden || !m.visibleRow(i)) continue;
+        const [rx, ry, rw, rh] = m.rect(i);
+        const inside = (px, py) => px >= rx && px <= rx + rw && py >= ry && py <= ry + rh;
+        if (inside(ms.x, ms.y)) {
+          m.hover = i;
+          if (ms.moved && !items[i].disabled && m.focus !== i) { m.focus = i; m.onMove?.(); }
+        }
+        if (ms.clicked && inside(ms.clicked.x, ms.clicked.y) && (!ms.clicked.from || inside(...ms.clicked.from)) && !items[i].disabled) {
+          m.focus = i;
+          // value rows: clicking the left third steps left, else right / pick
+          if (items[i].left && items[i].right && !items[i].pick) {
+            if (ms.clicked.x < rx + rw * 0.45) items[i].left(); else items[i].right();
+            m.onMove?.();
+          } else out = items[i];
+        }
+      }
+      return out;
+    },
+    draw(ctx, { active = true } = {}) {
+      items.forEach((it, i) => {
+        if (it.hidden || !m.visibleRow(i)) return;
+        const [rx, ry, rw, rh] = m.rect(i);
+        const f = active && i === m.focus;
+        clay(ctx, rx, ry, rw, rh, {
+          fill: it.disabled ? 'rgba(40,34,60,0.7)' : f ? 'rgba(95,70,150,0.97)' : 'rgba(42,35,80,0.9)',
+          edge: f ? PAL.yellow : 'rgba(14,10,26,0.9)', lw: f ? 4 : 3, r: rh / 2.6, glow: f ? 'rgba(224,192,64,0.45)' : null,
+        });
+        const col = it.disabled ? PAL.grey : f ? '#fff4d0' : PAL.bone;
+        if (it.value) {
+          text(ctx, it.label, rx + 24, ry + rh * 0.66, { font: FONT(Math.round(font * 0.82), 600), color: col, maxW: rw * 0.5 });
+          const v = it.value();
+          const vx = rx + rw - 24;
+          text(ctx, v, vx - 26, ry + rh * 0.66, { font: FONT(Math.round(font * 0.78), 700), color: f ? PAL.yellow : PAL.dim, align: 'right', maxW: rw * 0.4 });
+          if (it.left && f) {
+            ctx.font = FONT(Math.round(font * 0.78), 700);
+            const vw = Math.min(rw * 0.4, ctx.measureText(v).width);
+            tri(ctx, vx - 26 - vw - 18, ry + rh / 2, -1); tri(ctx, vx - 6, ry + rh / 2, 1);
+          }
+        } else {
+          text(ctx, it.label, align === 'center' ? rx + rw / 2 : rx + 24, ry + rh * 0.66, { font: FONT(font, 600), color: col, align: align === 'center' ? 'center' : 'left', maxW: rw - 30 });
+        }
+        if (f && align === 'center') sigil(ctx, rx - 22, ry + rh / 2, m.t);
+      });
+    },
+    buttons() { return items.map((it, i) => (it.hidden || !m.visibleRow(i) ? null : { label: it.label + (it.value ? ': ' + it.value() : ''), x: m.rect(i)[0], y: m.rect(i)[1], w: m.rect(i)[2], h: m.rect(i)[3], focused: i === m.focus, disabled: !!it.disabled })).filter(Boolean); },
+  };
+  return m;
+}
+function tri(ctx, x, y, d) {
+  ctx.fillStyle = PAL.yellow; ctx.beginPath(); ctx.moveTo(x + d * 7, y); ctx.lineTo(x - d * 5, y - 8); ctx.lineTo(x - d * 5, y + 8); ctx.closePath(); ctx.fill();
+}
+export function sigil(ctx, x, y, t) {
+  ctx.save(); ctx.translate(x, y); ctx.rotate(Math.floor(t / 5) * 0.25);
+  ctx.fillStyle = PAL.yellow;
+  for (let k = 0; k < 3; k++) { ctx.rotate((Math.PI * 2) / 3); ctx.beginPath(); ctx.ellipse(0, -6, 3.5, 7, 0, 0, Math.PI * 2); ctx.fill(); }
+  ctx.fillStyle = PAL.abyss; ctx.beginPath(); ctx.arc(0, 0, 3, 0, Math.PI * 2); ctx.fill();
+  ctx.restore();
+}

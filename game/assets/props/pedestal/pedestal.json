@@ -1,0 +1,1 @@
+{"name":"pedestal","angle":"side","frame":[193,180],"anchor":[96,161],"height":0.974,"heightPx":149,"mirror":"The strips face right; flip them for left (the light flips with them).","shadow":false,"clips":{"still":{"frames":1,"fps":12,"loop":false,"attach":{"Top":{"right":[[0,-147]]}}}},"atlas":{"image":"pedestal.webp","clips":{"still":[[0,0,175,168,9,6]]}}}

@@ -1,0 +1,109 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <script>
+    window.__pwa = { bip: null };
+    addEventListener('beforeinstallprompt', function (e) { e.preventDefault(); window.__pwa.bip = e; });
+    addEventListener('appinstalled', function () { window.__pwa.bip = null; window.__pwa.installedEarly = true; });
+  </script>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, minimum-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#1b1530">
+  <title>Eldritch Clayhem: a claymation cosmic-horror fighting game</title>
+  <meta name="description" content="Lovecraft's Great Old Ones as lumpy claymation-style puppets, brawling on a tabletop cosmos. Twist your rival's controls with Madness, then finish them with a Horror. Story, versus, vs CPU and training.">
+  <link rel="canonical" href="https://eldritchclayhem.synapticnoise.com/">
+  <meta property="og:type" content="website">
+  <meta property="og:url" content="https://eldritchclayhem.synapticnoise.com/">
+  <meta property="og:title" content="Eldritch Clayhem">
+  <meta property="og:description" content="A claymation-style fighting game of Lovecraft's elder gods. Twist your rival's controls with Madness, then finish them with a Horror.">
+  <meta property="og:image" content="https://eldritchclayhem.synapticnoise.com/social-card.jpg">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:image:alt" content="Eldritch Clayhem: clay Cthulhu and a Shoggoth face off on R'lyeh">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="Eldritch Clayhem">
+  <meta name="twitter:description" content="A claymation-style fighting game of Lovecraft's elder gods.">
+  <meta name="twitter:image" content="https://eldritchclayhem.synapticnoise.com/social-card.jpg">
+  <meta name="twitter:image:alt" content="Eldritch Clayhem: clay Cthulhu and a Shoggoth face off on R'lyeh">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" type="image/png" href="assets/icons/favicon.png">
+  <link rel="apple-touch-icon" href="assets/icons/apple-touch-icon.png">
+  <link rel="preload" href="fonts/GrenzeGotisch.ttf" as="font" type="font/ttf" crossorigin>
+  <link rel="preload" href="fonts/Fredoka.ttf" as="font" type="font/ttf" crossorigin>
+  <link rel="preload" href="assets/ui/title.webp" as="image" type="image/webp" fetchpriority="high">
+  <link rel="preload" href="assets/ui/logo-mark.webp" as="image" type="image/webp">
+  <style>
+    @font-face { font-family: 'Grenze Gotisch'; src: url('fonts/GrenzeGotisch.ttf') format('truetype'); font-weight: 100 900; font-display: block; }
+    @font-face { font-family: 'Fredoka'; src: url('fonts/Fredoka.ttf') format('truetype'); font-weight: 300 700; font-display: block; }
+    html, body { margin: 0; height: 100%; background: #0c0a14; overflow: hidden; touch-action: none; user-select: none; -webkit-user-select: none; }
+    #stage { position: fixed; inset: 0; overflow: hidden; }
+    #scene, #warp { position: absolute; left: 0; top: 0; image-rendering: auto; }
+    #warp { pointer-events: none; display: none; }
+    canvas:focus { outline: none; }
+    #boot { position: fixed; inset: 0; background: #0c0a14; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 28px; }
+    /* The loading sign: plain HTML/CSS, there before the game's code arrives.
+       It fades in only after 0.6 s, so a quick load goes straight to the title. */
+    #boot .sign { display: flex; flex-direction: column; align-items: center; gap: 26px; opacity: 0; animation: boot-in 0.4s ease-out 0.6s forwards; }
+    #boot img { width: min(28vmin, 180px); height: auto; animation: boot-pulse 1.6s ease-in-out infinite; }
+    #boot .bar { position: relative; width: min(52vmin, 320px); height: 14px; border-radius: 7px; background: rgba(239,227,200,0.15); box-shadow: inset 0 2px 3px rgba(0,0,0,0.5); }
+    #boot .thumb { position: absolute; top: -7px; left: 0; width: 22px; height: 28px; border-radius: 50%; transform: rotate(-17deg);
+      background: repeating-radial-gradient(ellipse at 50% 60%, #d9a06a 0 3px, #c48956 3px 4px); box-shadow: 0 2px 3px rgba(0,0,0,0.5); animation: boot-slide 1.4s ease-in-out infinite alternate; }
+    @keyframes boot-in { to { opacity: 1; } }
+    @keyframes boot-pulse { 50% { transform: scale(1.05); filter: brightness(1.15); } }
+    @keyframes boot-slide { to { left: calc(100% - 22px); } }
+    @media (prefers-reduced-motion: reduce) { #boot img, #boot .thumb { animation: none; } }
+    /* The title screen's two links (publish.md): real anchors over the canvas, inside the
+       letterboxed game area (main.js sets its box, --k = its scale, --ox/--oy = the letterbox). */
+    #title-links { position: absolute; left: 0; top: 0; width: 1280px; height: 720px; pointer-events: none; z-index: 2; --k: 1; --ox: 0px; --oy: 0px; --fs: 17px; }
+    #title-links[hidden] { display: none; }
+    #title-links a { position: absolute; bottom: max(calc(var(--k) * 12px), calc(env(safe-area-inset-bottom) - var(--oy))); pointer-events: auto;
+      font: 500 max(11px, calc(var(--k) * var(--fs))) / 1.2 Fredoka, 'Trebuchet MS', system-ui, sans-serif; color: rgba(239,227,200,0.55);
+      text-decoration: none; text-shadow: 0 1px 3px rgba(10,7,20,0.95); padding: calc(var(--k) * 6px) calc(var(--k) * 8px); border-radius: 6px; -webkit-tap-highlight-color: transparent; }
+    #title-links a:hover { color: rgba(239,227,200,0.9); text-decoration: underline; }
+    #title-links a:focus-visible { color: #efe3c8; outline: 2px solid #e0c040; outline-offset: 1px; }
+    #title-links .tl-left { left: max(calc(var(--k) * 14px), calc(env(safe-area-inset-left) - var(--ox))); }
+    #title-links .tl-right { right: max(calc(var(--k) * 14px), calc(env(safe-area-inset-right) - var(--ox))); }
+    @media (pointer: coarse) and (not (any-pointer: fine)) { #title-links { --fs: 14px; } }
+    gh-feedback { font-family: 'Fredoka', sans-serif; }
+    .od-notice { font-family: 'Fredoka', sans-serif; background: rgba(12,10,20,0.96); color: #efe3c8; }
+    .od-box { background: #2a2350; color: #efe3c8; border: 3px solid #e0c040; border-radius: 18px; }
+    .od-box h2 { font-weight: 600; margin: 0.3em 0 0.6em; }
+    .od-main { background: #e0c040; color: #1b1530; border-radius: 14px; font-family: 'Fredoka', sans-serif; font-weight: 600; }
+    .od-quiet { background: transparent; color: #efe3c8; border: 2px solid #efe3c8; border-radius: 14px; padding: 0 1em; font-family: 'Fredoka', sans-serif; }
+    .od-main { padding: 0 1em; border: none; }
+    .od-said { margin: 0.6em 0 0; color: #e0c040; }
+    .od-said:empty { display: none; }
+    .od-link { color: #9fd6ff; }
+  </style>
+  <script src="vendor/report.js"></script>
+</head>
+<body>
+  <div id="stage">
+    <canvas id="scene" width="1280" height="720" tabindex="0"></canvas>
+    <canvas id="warp"></canvas>
+    <div id="title-links" hidden>
+      <a class="tl-left" href="https://synapticnoise.com" target="_blank" rel="noopener">synapticnoise.com</a>
+      <a class="tl-right" href="https://github.com/zeveck/eldritch-clayhem" target="_blank" rel="noopener" title="Eldritch Clayhem on GitHub: how it was made" aria-label="Eldritch Clayhem on GitHub: how it was made">GitHub</a>
+    </div>
+  </div>
+  <div id="boot" role="status" aria-label="Loading"><div class="sign"><img src="assets/ui/logo-mark.webp" alt=""><div class="bar"><div class="thumb"></div></div></div></div>
+  <script src="src/controls.js"></script>
+  <script src="vendor/other-devices.js"></script>
+  <script>
+    // The published game runs the one-file bundle (tools/bundle.mjs makes
+    // dist/game.js from src/); on this machine the modules in src/ run as they
+    // are (?bundle tries the bundle here, ?src the modules anywhere).
+    (function () {
+      var q = new URLSearchParams(location.search);
+      var local = ['localhost', '127.0.0.1'].indexOf(location.hostname) >= 0;
+      var s = document.createElement('script');
+      s.type = 'module';
+      s.src = (local && !q.has('bundle')) || q.has('src') ? 'src/main.js' : 'dist/game.js';
+      document.body.appendChild(s);
+    })();
+  </script>
+  <script type="module" src="vendor/gh-feedback.js"></script>
+  <gh-feedback id="report" trigger="none" repo="zeveck/eldritch-clayhem" template="bug.yml"
+    heading="Report a bug" types="bug,feature" theme="dark" color="#e0c040"></gh-feedback>
+</body>
+</html>
