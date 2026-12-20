@@ -106,7 +106,7 @@ export function moveWords(god, m) {
     return sp ? { name: sp[0], desc: sp[1] } : { name: 'Special', desc: '' };
   }
   if (m.kind === 'madness') return { name: g.madness[0], desc: `Madness (50 Dread): turns the foe's directions ${g.madness[1]}°${god === 'nyarlathotep' ? ', turning again every 3 s' : god === 'yogsothoth' ? ', then 180° and 270°' : ''}.` };
-  if (m.kind === 'horror') return { name: g.horror, desc: 'Horror (100 Dread): 350 damage, or a finishing sequence if it ends the round.' };
+  if (m.kind === 'horror') return { name: g.horror, desc: 'Horror (100 Dread): a devastating blow, or a finishing sequence if it ends the round.' };
   return { name: m.id, desc: '' };
 }
 export { BTN as BTN_NAMES };

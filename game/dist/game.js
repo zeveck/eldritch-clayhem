@@ -5639,7 +5639,7 @@ function moveWords(god, m) {
     return sp ? { name: sp[0], desc: sp[1] } : { name: 'Special', desc: '' };
   }
   if (m.kind === 'madness') return { name: g.madness[0], desc: `Madness (50 Dread): turns the foe's directions ${g.madness[1]}°${god === 'nyarlathotep' ? ', turning again every 3 s' : god === 'yogsothoth' ? ', then 180° and 270°' : ''}.` };
-  if (m.kind === 'horror') return { name: g.horror, desc: 'Horror (100 Dread): 350 damage, or a finishing sequence if it ends the round.' };
+  if (m.kind === 'horror') return { name: g.horror, desc: 'Horror (100 Dread): a devastating blow, or a finishing sequence if it ends the round.' };
   return { name: m.id, desc: '' };
 }
 });
@@ -9906,7 +9906,7 @@ function howtoScreen(app, o = {}) {
       line(['Maddened? Snap Out:', K(solo, 'snap'), P('snap'), '(your own key).'], 430, y); y += 46;
       para(ctx, 'It costs 20% of your health, but never knocks you out, and your controls come back at once.', 430, y + 20, 780, { font: FONT(21, 500), color: PAL.dim, lh: 28 }); y += 86;
       line(['At 100 Dread:', { dir: [0, 1] }, { dir: [1, 1] }, { dir: [1, 0] }, '+', K(solo, 'madness'), P('madness'), 'Horror.'], 430, y); y += 46;
-      para(ctx, '350 damage. If that finishes the round, it plays the god\'s Horror: a reality-melting finishing sequence.', 430, y + 20, 780, { font: FONT(21, 500), color: PAL.dim, lh: 28 });
+      para(ctx, 'A devastating blow. If it finishes the round, it plays the god\'s Horror: a reality-melting finishing sequence.', 430, y + 20, 780, { font: FONT(21, 500), color: PAL.dim, lh: 28 });
     },
   ];
   const back = () => { audio.play('menu-back'); o.back ? o.back() : app.pop(); };

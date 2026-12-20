@@ -93,7 +93,7 @@ export function howtoScreen(app, o = {}) {
       line(['Maddened? Snap Out:', K(solo, 'snap'), P('snap'), '(your own key).'], 430, y); y += 46;
       para(ctx, 'It costs 20% of your health, but never knocks you out, and your controls come back at once.', 430, y + 20, 780, { font: FONT(21, 500), color: PAL.dim, lh: 28 }); y += 86;
       line(['At 100 Dread:', { dir: [0, 1] }, { dir: [1, 1] }, { dir: [1, 0] }, '+', K(solo, 'madness'), P('madness'), 'Horror.'], 430, y); y += 46;
-      para(ctx, '350 damage. If that finishes the round, it plays the god\'s Horror: a reality-melting finishing sequence.', 430, y + 20, 780, { font: FONT(21, 500), color: PAL.dim, lh: 28 });
+      para(ctx, 'A devastating blow. If it finishes the round, it plays the god\'s Horror: a reality-melting finishing sequence.', 430, y + 20, 780, { font: FONT(21, 500), color: PAL.dim, lh: 28 });
     },
   ];
   const back = () => { audio.play('menu-back'); o.back ? o.back() : app.pop(); };
