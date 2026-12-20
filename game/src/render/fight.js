@@ -19,6 +19,7 @@ import { B } from '../fight/consts.js';
 import { createHorrorPlayer } from './horror.js';
 import { godInfo } from '../data/gods.js';
 import { loadProp, drawPropAt } from './props.js';
+import { keycap, keycapWidth, padGlyph, padGlyphWidth } from '../ui/kit.js';
 
 const COL = [
   { body: '#5fbf8f', dark: '#2e6b4f', light: '#a6e6c4', ui: '#7fdcaa' },  // P1: eldritch green
@@ -28,7 +29,7 @@ const PAL = { abyss: '#1b1530', yellow: '#e0c040', bone: '#efe3c8', ochre: '#c98
 const FONT = (px, w = 700) => `${w} ${px}px Fredoka, "Trebuchet MS", system-ui, sans-serif`;
 const TITLE = (px) => `700 ${px}px "Grenze Gotisch", Georgia, "Times New Roman", serif`;
 
-export function createFightRenderer(ctx, { label = () => '', stageUrl = 'assets/bg/stage-rlyeh.jpg', gods = [], audio = null } = {}) {
+export function createFightRenderer(ctx, { glyph = () => null, stageUrl = 'assets/bg/stage-rlyeh.jpg', gods = [], audio = null } = {}) {
   for (const g of gods) if (g !== 'capsule') loadSprites(g);
   // Horror finishing sequences: backdrops, props and sounds load with the gods that use them.
   const H = createHorrorPlayer(ctx, { gods: gods.filter((g) => g !== 'capsule'), audio });
@@ -855,15 +856,12 @@ export function createFightRenderer(ctx, { label = () => '', stageUrl = 'assets/
     ctx.fillStyle = 'rgba(0,0,0,0.35)'; rr(x + 3, y + 4, w, h, 10); ctx.fill();
     ctx.fillStyle = fill; rr(x, y, w, h, 10); ctx.fill();
   }
-  function keycap(x, y, text, h = 26) {
-    ctx.font = FONT(15);
-    const w = Math.max(h, ctx.measureText(text).width + 14);
-    ctx.fillStyle = PAL.bone; rr(x, y, w, h, 6); ctx.fill();
-    ctx.fillStyle = 'rgba(0,0,0,0.25)'; ctx.fillRect(x + 3, y + h - 4, w - 6, 2);
-    ctx.fillStyle = PAL.abyss; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-    ctx.fillText(text, x + w / 2, y + h / 2 + 1);
-    ctx.textAlign = 'left'; ctx.textBaseline = 'alphabetic';
-    return w;
+  // The key or controller button for player i's action, on the device that
+  // player is using (ui/glyphs.js), as every other prompt draws it. Returns its width.
+  function prompt(i, action, x, y, h = 26) {
+    const g = glyph(i, action);
+    if (!g) return 0;
+    return g.key ? keycap(ctx, g.key, x, y, h) : padGlyph(ctx, g.fam, g.pad, x, y, h);
   }
   function arrow(x, y, dx, dy, size, color) {
     // a code-drawn arrow pointing along (dx, dy) (screen space)
@@ -976,7 +974,7 @@ export function createFightRenderer(ctx, { label = () => '', stageUrl = 'assets/
       panel(px, py, 230, 34);
       let cx = px + 8;
       if (lvl === 100) cx = motionIcons(cx, py + 5, [2, 3, 6], i === 0 ? 1 : -1);
-      cx += keycap(cx, py + 4, label(i, 'madness')) + 8;
+      cx += prompt(i, 'madness', cx, py + 4) + 8;
       ctx.font = FONT(16); ctx.fillStyle = PAL.bone; ctx.fillText(lvl === 100 ? 'Horror' : 'Madness', cx, py + 23);
     }
   }
@@ -1005,10 +1003,10 @@ export function createFightRenderer(ctx, { label = () => '', stageUrl = 'assets/
     ctx.fillText(`Maddened ${f.mad.angle}°`, cx, cy + R0 + 30);
     ctx.textAlign = 'left';
     // Snap Out plate with the player's own key.
-    const k = label(i, 'snap') || 'Snap';
+    const g = glyph(i, 'snap');
+    const kw = !g ? 0 : g.key ? keycapWidth(ctx, g.key, 26) : padGlyphWidth(ctx, g.fam, g.pad, 26);
     ctx.font = FONT(15);
-    const kw = Math.max(26, ctx.measureText(k).width + 14);
-    const tot = kw + 8 + ctx.measureText('Snap Out').width;
+    const tot = kw + (kw && 8) + ctx.measureText('Snap Out').width;
     const x0 = cx - tot / 2;
     // One pulse as the Madness lands, so the way out is seen.
     const since = MADNESS_FRAMES - f.mad.t;
@@ -1020,8 +1018,8 @@ export function createFightRenderer(ctx, { label = () => '', stageUrl = 'assets/
       ctx.fillStyle = `rgba(242,201,76,${0.45 * Math.abs(pulse)})`; rr(x0 - 6, cy + R0 + 34, tot + 12, 38, 10); ctx.fill();
     }
     ctx.font = FONT(15);
-    keycap(x0, cy + R0 + 40, k);
-    ctx.fillStyle = PAL.bone; ctx.fillText('Snap Out', x0 + kw + 8, cy + R0 + 59);
+    prompt(i, 'snap', x0, cy + R0 + 40);
+    ctx.font = FONT(15); ctx.fillStyle = PAL.bone; ctx.fillText('Snap Out', x0 + kw + (kw && 8), cy + R0 + 59);
     ctx.restore();
   }
 

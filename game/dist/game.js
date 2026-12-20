@@ -6775,6 +6775,300 @@ function cineLayers(q) {
 }
 });
 
+// ── src/ui/kit.js ──
+__defs.set("src/ui/kit.js", (__exports) => {
+Object.defineProperties(__exports, { "img": { get: () => img, enumerable: true }, "loadImg": { get: () => loadImg, enumerable: true }, "cover": { get: () => cover, enumerable: true }, "contain": { get: () => contain, enumerable: true }, "rr": { get: () => rr, enumerable: true }, "clay": { get: () => clay, enumerable: true }, "backdrop": { get: () => backdrop, enumerable: true }, "shade": { get: () => shade, enumerable: true }, "text": { get: () => text, enumerable: true }, "wrap": { get: () => wrap, enumerable: true }, "para": { get: () => para, enumerable: true }, "logo": { get: () => logo, enumerable: true }, "arrow": { get: () => arrow, enumerable: true }, "keycap": { get: () => keycap, enumerable: true }, "padGlyph": { get: () => padGlyph, enumerable: true }, "padGlyphWidth": { get: () => padGlyphWidth, enumerable: true }, "prompts": { get: () => prompts, enumerable: true }, "keycapWidth": { get: () => keycapWidth, enumerable: true }, "stars": { get: () => stars, enumerable: true }, "spiral": { get: () => spiral, enumerable: true }, "PAL": { get: () => PAL, enumerable: true }, "FONT": { get: () => FONT, enumerable: true }, "TITLE": { get: () => TITLE, enumerable: true }, "imgReady": { get: () => imgReady, enumerable: true }, "keyName": { get: () => keyName, enumerable: true }, "FOOT": { get: () => FOOT, enumerable: true } });
+const { setSrc } = __req("src/net.js");
+// ui/kit.js: the look of every menu screen, drawn on the 1280×720 canvas:
+// palette and fonts, clay panels and buttons, key caps and controller
+// glyphs (PlayStation shapes drawn in code), arrow icons, wrapped text,
+// the logo, and a small image cache with graceful fallbacks.
+
+const PAL = {
+  abyss: '#1b1530', deep: '#120e20', violet: '#4b2f78', indigo: '#2a2350', yellow: '#e0c040', bone: '#efe3c8',
+  ochre: '#c98a4a', green: '#7fdcaa', lilac: '#b991ee', red: '#d8544a', grey: 'rgba(239,227,200,0.45)', dim: 'rgba(239,227,200,0.7)',
+};
+const FONT = (px, w = 600) => `${w} ${px}px Fredoka, "Trebuchet MS", system-ui, sans-serif`;
+const TITLE = (px, w = 700) => `${w} ${px}px "Grenze Gotisch", Georgia, serif`;
+
+// ── images ──
+const imgs = new Map();
+function img(url) {
+  let e = imgs.get(url);
+  if (!e) {
+    e = { im: new Image(), ok: false, failed: false };
+    e.im.onload = () => { e.ok = true; };
+    setSrc(e.im, url, () => { e.failed = true; });
+    imgs.set(url, e);
+  }
+  return e;
+}
+const imgReady = (url) => img(url).ok;
+function loadImg(url) {
+  const e = img(url);
+  if (e.ok || e.failed) return Promise.resolve(e.ok);
+  return new Promise((res) => { e.im.addEventListener('load', () => res(true)); e.im.addEventListener('error', () => res(false)); });
+}
+// Draw an image to cover a rect (cropping), if loaded. Returns true if drawn.
+function cover(ctx, url, x, y, w, h, alpha = 1) {
+  const e = img(url);
+  if (!e.ok) return false;
+  const iw = e.im.width, ih = e.im.height, k = Math.max(w / iw, h / ih);
+  const sw = w / k, sh = h / k;
+  ctx.save(); ctx.globalAlpha = alpha;
+  ctx.drawImage(e.im, (iw - sw) / 2, (ih - sh) / 2, sw, sh, x, y, w, h);
+  ctx.restore();
+  return true;
+}
+function contain(ctx, url, x, y, w, h, alpha = 1) {
+  const e = img(url);
+  if (!e.ok) return false;
+  const k = Math.min(w / e.im.width, h / e.im.height);
+  const dw = e.im.width * k, dh = e.im.height * k;
+  ctx.save(); ctx.globalAlpha = alpha;
+  ctx.drawImage(e.im, x + (w - dw) / 2, y + (h - dh) / 2, dw, dh);
+  ctx.restore();
+  return true;
+}
+
+// ── shapes ──
+function rr(ctx, x, y, w, h, r) {
+  r = Math.min(r, w / 2, h / 2);
+  ctx.beginPath(); ctx.moveTo(x + r, y); ctx.arcTo(x + w, y, x + w, y + h, r); ctx.arcTo(x + w, y + h, x, y + h, r);
+  ctx.arcTo(x, y + h, x, y, r); ctx.arcTo(x, y, x + w, y, r); ctx.closePath();
+}
+// A lumpy clay slab: a rounded rect whose edge wobbles a little (fixed per rect).
+function clay(ctx, x, y, w, h, { fill = 'rgba(42,35,80,0.92)', edge = 'rgba(14,10,26,0.9)', r = 16, lw = 4, glow = null } = {}) {
+  ctx.save();
+  if (glow) { ctx.shadowColor = glow; ctx.shadowBlur = 18; }
+  const thumb = h > 70;
+  ctx.fillStyle = fill;
+  rr(ctx, x, y, w, h, r); ctx.fill();
+  ctx.shadowBlur = 0;
+  ctx.lineWidth = lw; ctx.strokeStyle = edge; ctx.stroke();
+  // thumbprint highlight: a thin sheen just inside the top edge, top left,
+  // above any text the panel holds
+  if (thumb) {
+    rr(ctx, x, y, w, h, r); ctx.clip();
+    ctx.globalAlpha = 0.09; ctx.fillStyle = '#fff';
+    ctx.beginPath(); ctx.ellipse(x + r + Math.min(w * 0.18, 90), y + lw / 2 + 4, Math.min(w * 0.18, 90), 3.5, 0, 0, Math.PI * 2); ctx.fill();
+  }
+  ctx.restore();
+}
+
+// Background for menus: the night gradient with a dark sigil and slow motes on twos.
+function backdrop(ctx, t, url) {
+  if (!url || !cover(ctx, url, 0, 0, 1280, 720)) {
+    const g = ctx.createLinearGradient(0, 0, 0, 720);
+    g.addColorStop(0, '#2a2350'); g.addColorStop(1, '#0d0a18');
+    ctx.fillStyle = g; ctx.fillRect(0, 0, 1280, 720);
+  }
+  const tt = Math.floor(t / 5);
+  ctx.save();
+  for (let i = 0; i < 26; i++) {
+    const x = (i * 197 + tt * (1 + (i % 3))) % 1300 - 10, y = 720 - ((i * 131 + tt * (2 + (i % 4))) % 760);
+    ctx.globalAlpha = 0.12 + (i % 5) * 0.04; ctx.fillStyle = i % 2 ? '#7fdcaa' : '#b991ee';
+    ctx.beginPath(); ctx.ellipse(x, y, 3 + (i % 4), 2 + (i % 3), i, 0, Math.PI * 2); ctx.fill();
+  }
+  ctx.restore();
+}
+function shade(ctx, a = 0.55) { ctx.fillStyle = `rgba(10,7,20,${a})`; ctx.fillRect(0, 0, 1280, 720); }
+
+// ── text ──
+function text(ctx, s, x, y, { font = FONT(24), color = PAL.bone, align = 'left', base = 'alphabetic', stroke = null, lw = 6, maxW = 0 } = {}) {
+  ctx.font = font; ctx.textAlign = align; ctx.textBaseline = base;
+  if (maxW) {
+    // shrink to fit
+    let px = +/(\d+)px/.exec(font)[1];
+    while (ctx.measureText(s).width > maxW && px > 10) { px--; ctx.font = font.replace(/\d+px/, px + 'px'); }
+  }
+  if (stroke) { ctx.lineJoin = 'round'; ctx.lineWidth = lw; ctx.strokeStyle = stroke; ctx.strokeText(s, x, y); }
+  ctx.fillStyle = color; ctx.fillText(s, x, y);
+  ctx.textBaseline = 'alphabetic'; ctx.textAlign = 'left';
+}
+// Word-wrap into lines no wider than w. A newline in the text always breaks.
+// A very short last line (one word, or under a fifth of the width, like "is on.")
+// takes words from the line above until it's a fair length; never adds a line.
+function wrap(ctx, s, w, font) {
+  if (font) ctx.font = font;
+  return String(s).split('\n').flatMap((p) => wrapPart(ctx, p, w));
+}
+function wrapPart(ctx, s, w) {
+  const words = s.split(/\s+/);
+  const lines = [];
+  let cur = '';
+  for (const wd of words) {
+    const t = cur ? cur + ' ' + wd : wd;
+    if (ctx.measureText(t).width > w && cur) { lines.push(cur); cur = wd; } else cur = t;
+  }
+  if (cur) lines.push(cur);
+  const n = lines.length;
+  while (n > 1 && (!/\s/.test(lines[n - 1]) || ctx.measureText(lines[n - 1]).width < w * 0.2)) {
+    const prev = lines[n - 2].split(' ');
+    const cand = prev.pop() + ' ' + lines[n - 1];
+    if (prev.length < 2 || ctx.measureText(cand).width > w) break;
+    lines[n - 2] = prev.join(' '); lines[n - 1] = cand;
+  }
+  return lines;
+}
+function para(ctx, s, x, y, w, { font = FONT(22, 500), color = PAL.bone, lh = 30, align = 'left', stroke = null } = {}) {
+  const lines = wrap(ctx, s, w, font);
+  lines.forEach((l, i) => text(ctx, l, align === 'center' ? x + w / 2 : x, y + i * lh, { font, color, align, stroke, lw: 5 }));
+  return lines.length * lh;
+}
+
+// The logo, drawn in code: the game's name in Grenze Gotisch with a clay edge.
+function logo(ctx, x, y, size = 110, t = 0) {
+  const mark = img('assets/ui/logo-mark.webp');
+  if (mark.ok) {
+    ctx.save(); ctx.globalAlpha = 0.6;
+    const s = size * 1.9;
+    ctx.translate(x, y - size * 0.35); ctx.rotate(Math.sin(Math.floor(t / 5) / 9) * 0.03);
+    ctx.drawImage(mark.im, -s / 2, -s / 2, s, s); ctx.restore();
+  }
+  ctx.save();
+  ctx.font = TITLE(size); ctx.textAlign = 'center';
+  ctx.lineJoin = 'round';
+  ctx.lineWidth = size * 0.16; ctx.strokeStyle = '#120e20'; ctx.strokeText('Eldritch Clayhem', x, y);
+  ctx.shadowColor = 'rgba(0,0,0,0.6)'; ctx.shadowOffsetY = 5; ctx.shadowBlur = 6;
+  const g = ctx.createLinearGradient(0, y - size, 0, y);
+  g.addColorStop(0, '#f4e07a'); g.addColorStop(0.55, '#e0c040'); g.addColorStop(1, '#b07a2a');
+  ctx.fillStyle = g; ctx.fillText('Eldritch Clayhem', x, y);
+  ctx.restore();
+}
+
+// ── glyphs ──
+function arrow(ctx, x, y, dx, dy, size, color) {
+  const len = Math.hypot(dx, dy);
+  ctx.save(); ctx.fillStyle = color; ctx.strokeStyle = color;
+  if (!len) { ctx.beginPath(); ctx.arc(x, y, size / 5, 0, Math.PI * 2); ctx.fill(); ctx.restore(); return; }
+  const ux = dx / len, uy = dy / len;
+  ctx.lineWidth = size / 4; ctx.lineCap = 'round';
+  ctx.beginPath(); ctx.moveTo(x - ux * size / 2, y - uy * size / 2); ctx.lineTo(x + ux * size / 4, y + uy * size / 4); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(x + ux * size / 2, y + uy * size / 2);
+  ctx.lineTo(x + ux * size / 8 - uy * size / 3, y + uy * size / 8 + ux * size / 3);
+  ctx.lineTo(x + ux * size / 8 + uy * size / 3, y + uy * size / 8 - ux * size / 3); ctx.closePath(); ctx.fill();
+  ctx.restore();
+}
+const ARROW_KEYS = { ArrowUp: [0, -1], ArrowDown: [0, 1], ArrowLeft: [-1, 0], ArrowRight: [1, 0] };
+const KEY_NAMES = { Space: 'Space', Enter: 'Enter', Escape: 'Esc', Backspace: 'Backspace', Comma: ',', Period: '.', Slash: '/', Semicolon: ';', Quote: "'", BracketLeft: '[', BracketRight: ']', Minus: '-', Equal: '=', Backquote: '`', Backslash: '\\' };
+const keyName = (code) => KEY_NAMES[code] ?? code.replace(/^Key|^Digit/, '').replace(/^Numpad/, 'Num ').replace(/^ShiftLeft$/, 'L Shift');
+// A key cap for an event.code; arrows drawn as icons. Returns its width.
+function keycap(ctx, code, x, y, h = 30, { color = PAL.bone, ink = PAL.abyss, dim = false } = {}) {
+  const ar = ARROW_KEYS[code];
+  const label = ar ? '' : keyName(code);
+  ctx.font = FONT(Math.round(h * 0.55), 700);
+  const w = ar ? h : Math.max(h, ctx.measureText(label).width + h * 0.6);
+  ctx.save();
+  ctx.globalAlpha = dim ? 0.45 : 1;
+  ctx.fillStyle = 'rgba(0,0,0,0.45)'; rr(ctx, x, y + 3, w, h, h * 0.22); ctx.fill();
+  ctx.fillStyle = color; rr(ctx, x, y, w, h, h * 0.22); ctx.fill();
+  if (ar) arrow(ctx, x + w / 2, y + h / 2, ar[0], ar[1], h * 0.6, ink);
+  else { ctx.fillStyle = ink; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(label, x + w / 2, y + h / 2 + 1); }
+  ctx.restore();
+  return w;
+}
+// A controller button glyph. fam: 'ps' | 'xbox' | 'nintendo'. Returns its width.
+const XB = { 0: 'A', 1: 'B', 2: 'X', 3: 'Y', 4: 'LB', 5: 'RB', 6: 'LT', 7: 'RT', 8: 'View', 9: 'Menu', 12: '', 13: '', 14: '', 15: '' };
+const NIN = { 0: 'B', 1: 'A', 2: 'Y', 3: 'X', 4: 'L', 5: 'R', 6: 'ZL', 7: 'ZR', 8: '−', 9: '+' };
+const PSN = { 4: 'L1', 5: 'R1', 6: 'L2', 7: 'R2', 8: 'Create', 9: 'Options' };
+const XB_COL = { 0: '#6cc04a', 1: '#d8544a', 2: '#4a8ad8', 3: '#e0c040' };
+function padGlyph(ctx, fam, b, x, y, h = 30) {
+  ctx.save();
+  if (b >= 12 && b <= 15) { // d-pad direction
+    const d = { 12: [0, -1], 13: [0, 1], 14: [-1, 0], 15: [1, 0] }[b];
+    ctx.fillStyle = '#3a3150'; rr(ctx, x, y, h, h, h * 0.2); ctx.fill();
+    arrow(ctx, x + h / 2, y + h / 2, d[0], d[1], h * 0.6, PAL.bone);
+    ctx.restore(); return h;
+  }
+  if (b <= 3) {
+    ctx.fillStyle = '#1b1530'; ctx.beginPath(); ctx.arc(x + h / 2, y + h / 2, h / 2, 0, Math.PI * 2); ctx.fill();
+    ctx.lineWidth = 2; ctx.strokeStyle = PAL.bone; ctx.stroke();
+    const cx = x + h / 2, cy = y + h / 2, r = h * 0.24;
+    if (fam === 'ps') {
+      ctx.lineWidth = h * 0.09; ctx.lineCap = 'round';
+      if (b === 0) { ctx.strokeStyle = '#8ab4f8'; ctx.beginPath(); ctx.moveTo(cx - r, cy - r); ctx.lineTo(cx + r, cy + r); ctx.moveTo(cx + r, cy - r); ctx.lineTo(cx - r, cy + r); ctx.stroke(); }
+      if (b === 1) { ctx.strokeStyle = '#f07878'; ctx.beginPath(); ctx.arc(cx, cy, r, 0, Math.PI * 2); ctx.stroke(); }
+      if (b === 2) { ctx.strokeStyle = '#f0a0d8'; ctx.strokeRect(cx - r * 0.9, cy - r * 0.9, r * 1.8, r * 1.8); }
+      if (b === 3) { ctx.strokeStyle = '#6fe0b8'; ctx.beginPath(); ctx.moveTo(cx, cy - r * 1.05); ctx.lineTo(cx + r, cy + r * 0.75); ctx.lineTo(cx - r, cy + r * 0.75); ctx.closePath(); ctx.stroke(); }
+    } else {
+      const s = (fam === 'nintendo' ? NIN : XB)[b];
+      ctx.fillStyle = fam === 'nintendo' ? PAL.bone : XB_COL[b];
+      ctx.font = FONT(Math.round(h * 0.55), 700); ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ctx.fillText(s, cx, cy + 1);
+    }
+    ctx.restore(); return h;
+  }
+  const label = fam === 'ps' ? PSN[b] : fam === 'nintendo' ? NIN[b] : XB[b];
+  ctx.font = FONT(Math.round(h * 0.5), 700);
+  const w = Math.max(h * 1.2, ctx.measureText(label || 'B' + b).width + h * 0.5);
+  ctx.fillStyle = '#1b1530'; rr(ctx, x, y, w, h, h * 0.45); ctx.fill();
+  ctx.lineWidth = 2; ctx.strokeStyle = PAL.bone; ctx.stroke();
+  ctx.fillStyle = PAL.bone; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  ctx.fillText(label || 'B' + b, x + w / 2, y + h / 2 + 1);
+  ctx.restore();
+  return w;
+}
+function padGlyphWidth(ctx, fam, b, h = 30) {
+  if (b <= 3 || (b >= 12 && b <= 15)) return h;
+  const label = fam === 'ps' ? PSN[b] : fam === 'nintendo' ? NIN[b] : XB[b];
+  ctx.font = FONT(Math.round(h * 0.5), 700);
+  return Math.max(h * 1.2, ctx.measureText(label || 'B' + b).width + h * 0.5);
+}
+
+// A row of prompts: [[glyphSpec, 'Words'], …] where glyphSpec is
+// { key: code } | { pad: index, fam } | null. Drawn from (x, y) aligned.
+// Every screen's footer prompts sit at this height (top of the glyphs), h 24.
+const FOOT = 684;
+function prompts(ctx, items, x, y, { align = 'center', h = 28, color = PAL.bone, gap = 34 } = {}) {
+  ctx.font = FONT(Math.round(h * 0.72), 600);
+  const widths = items.map(([g, words]) => {
+    let w = 0;
+    for (const gg of [].concat(g || [])) w += (gg.key ? keycapWidth(ctx, gg.key, h) : padGlyphWidth(ctx, gg.fam, gg.pad, h)) + 4;
+    ctx.font = FONT(Math.round(h * 0.72), 600);
+    return w + 6 + ctx.measureText(words).width;
+  });
+
+  const total = widths.reduce((a, b) => a + b, 0) + gap * (items.length - 1);
+  let cx = align === 'center' ? x - total / 2 : align === 'right' ? x - total : x;
+  const out = [];
+  items.forEach(([g, words], i) => {
+    const x0 = cx;
+    for (const gg of [].concat(g || [])) cx += (gg.key ? keycap(ctx, gg.key, cx, y, h) : padGlyph(ctx, gg.fam, gg.pad, cx, y, h)) + 4;
+    text(ctx, words, cx + 6, y + h * 0.74, { font: FONT(Math.round(h * 0.72), 600), color, stroke: 'rgba(10,7,20,0.8)', lw: 4 });
+    out.push({ x: x0, w: widths[i], words });
+    cx = x0 + widths[i] + gap;
+  });
+  return out;
+}
+function keycapWidth(ctx, code, h) {
+  if (ARROW_KEYS[code]) return h;
+  ctx.font = FONT(Math.round(h * 0.55), 700);
+  return Math.max(h, ctx.measureText(keyName(code)).width + h * 0.6);
+}
+
+// Stars (difficulty).
+function stars(ctx, n, x, y, size = 16, max = 5) {
+  for (let i = 0; i < max; i++) {
+    const cx = x + i * (size * 1.3) + size / 2, cy = y + size / 2;
+    ctx.beginPath();
+    for (let k = 0; k < 10; k++) {
+      const r = k % 2 ? size * 0.22 : size * 0.5, a = -Math.PI / 2 + (k * Math.PI) / 5;
+      ctx.lineTo(cx + Math.cos(a) * r, cy + Math.sin(a) * r);
+    }
+    ctx.closePath(); ctx.fillStyle = i < n ? PAL.yellow : 'rgba(239,227,200,0.2)'; ctx.fill();
+  }
+}
+
+// A dizzy spiral (results puddle, KO).
+function spiral(ctx, x, y, r, t, color = PAL.yellow) {
+  ctx.save(); ctx.strokeStyle = color; ctx.lineWidth = 3; ctx.beginPath();
+  const rot = Math.floor(t / 5) * 0.5;
+  for (let a = 0; a < Math.PI * 6; a += 0.2) { const rr2 = (a / (Math.PI * 6)) * r; ctx.lineTo(x + Math.cos(a + rot) * rr2, y + Math.sin(a + rot) * rr2 * 0.5); }
+  ctx.stroke(); ctx.restore();
+}
+});
+
 // ── src/render/fight.js ──
 __defs.set("src/render/fight.js", (__exports) => {
 Object.defineProperties(__exports, { "createFightRenderer": { get: () => createFightRenderer, enumerable: true } });
@@ -6799,6 +7093,7 @@ const { B } = __req("src/fight/consts.js");
 const { createHorrorPlayer } = __req("src/render/horror.js");
 const { godInfo } = __req("src/data/gods.js");
 const { loadProp, drawPropAt } = __req("src/render/props.js");
+const { keycap, keycapWidth, padGlyph, padGlyphWidth } = __req("src/ui/kit.js");
 
 const COL = [
   { body: '#5fbf8f', dark: '#2e6b4f', light: '#a6e6c4', ui: '#7fdcaa' },  // P1: eldritch green
@@ -6808,7 +7103,7 @@ const PAL = { abyss: '#1b1530', yellow: '#e0c040', bone: '#efe3c8', ochre: '#c98
 const FONT = (px, w = 700) => `${w} ${px}px Fredoka, "Trebuchet MS", system-ui, sans-serif`;
 const TITLE = (px) => `700 ${px}px "Grenze Gotisch", Georgia, "Times New Roman", serif`;
 
-function createFightRenderer(ctx, { label = () => '', stageUrl = 'assets/bg/stage-rlyeh.jpg', gods = [], audio = null } = {}) {
+function createFightRenderer(ctx, { glyph = () => null, stageUrl = 'assets/bg/stage-rlyeh.jpg', gods = [], audio = null } = {}) {
   for (const g of gods) if (g !== 'capsule') loadSprites(g);
   // Horror finishing sequences: backdrops, props and sounds load with the gods that use them.
   const H = createHorrorPlayer(ctx, { gods: gods.filter((g) => g !== 'capsule'), audio });
@@ -7635,15 +7930,12 @@ function createFightRenderer(ctx, { label = () => '', stageUrl = 'assets/bg/stag
     ctx.fillStyle = 'rgba(0,0,0,0.35)'; rr(x + 3, y + 4, w, h, 10); ctx.fill();
     ctx.fillStyle = fill; rr(x, y, w, h, 10); ctx.fill();
   }
-  function keycap(x, y, text, h = 26) {
-    ctx.font = FONT(15);
-    const w = Math.max(h, ctx.measureText(text).width + 14);
-    ctx.fillStyle = PAL.bone; rr(x, y, w, h, 6); ctx.fill();
-    ctx.fillStyle = 'rgba(0,0,0,0.25)'; ctx.fillRect(x + 3, y + h - 4, w - 6, 2);
-    ctx.fillStyle = PAL.abyss; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-    ctx.fillText(text, x + w / 2, y + h / 2 + 1);
-    ctx.textAlign = 'left'; ctx.textBaseline = 'alphabetic';
-    return w;
+  // The key or controller button for player i's action, on the device that
+  // player is using (ui/glyphs.js), as every other prompt draws it. Returns its width.
+  function prompt(i, action, x, y, h = 26) {
+    const g = glyph(i, action);
+    if (!g) return 0;
+    return g.key ? keycap(ctx, g.key, x, y, h) : padGlyph(ctx, g.fam, g.pad, x, y, h);
   }
   function arrow(x, y, dx, dy, size, color) {
     // a code-drawn arrow pointing along (dx, dy) (screen space)
@@ -7756,7 +8048,7 @@ function createFightRenderer(ctx, { label = () => '', stageUrl = 'assets/bg/stag
       panel(px, py, 230, 34);
       let cx = px + 8;
       if (lvl === 100) cx = motionIcons(cx, py + 5, [2, 3, 6], i === 0 ? 1 : -1);
-      cx += keycap(cx, py + 4, label(i, 'madness')) + 8;
+      cx += prompt(i, 'madness', cx, py + 4) + 8;
       ctx.font = FONT(16); ctx.fillStyle = PAL.bone; ctx.fillText(lvl === 100 ? 'Horror' : 'Madness', cx, py + 23);
     }
   }
@@ -7785,10 +8077,10 @@ function createFightRenderer(ctx, { label = () => '', stageUrl = 'assets/bg/stag
     ctx.fillText(`Maddened ${f.mad.angle}°`, cx, cy + R0 + 30);
     ctx.textAlign = 'left';
     // Snap Out plate with the player's own key.
-    const k = label(i, 'snap') || 'Snap';
+    const g = glyph(i, 'snap');
+    const kw = !g ? 0 : g.key ? keycapWidth(ctx, g.key, 26) : padGlyphWidth(ctx, g.fam, g.pad, 26);
     ctx.font = FONT(15);
-    const kw = Math.max(26, ctx.measureText(k).width + 14);
-    const tot = kw + 8 + ctx.measureText('Snap Out').width;
+    const tot = kw + (kw && 8) + ctx.measureText('Snap Out').width;
     const x0 = cx - tot / 2;
     // One pulse as the Madness lands, so the way out is seen.
     const since = MADNESS_FRAMES - f.mad.t;
@@ -7800,8 +8092,8 @@ function createFightRenderer(ctx, { label = () => '', stageUrl = 'assets/bg/stag
       ctx.fillStyle = `rgba(242,201,76,${0.45 * Math.abs(pulse)})`; rr(x0 - 6, cy + R0 + 34, tot + 12, 38, 10); ctx.fill();
     }
     ctx.font = FONT(15);
-    keycap(x0, cy + R0 + 40, k);
-    ctx.fillStyle = PAL.bone; ctx.fillText('Snap Out', x0 + kw + 8, cy + R0 + 59);
+    prompt(i, 'snap', x0, cy + R0 + 40);
+    ctx.font = FONT(15); ctx.fillStyle = PAL.bone; ctx.fillText('Snap Out', x0 + kw + (kw && 8), cy + R0 + 59);
     ctx.restore();
   }
 
@@ -8049,6 +8341,54 @@ function drawMoveList(ctx, s, { label, focus = 0 }) {
 }
 });
 
+// ── src/ui/glyphs.js ──
+__defs.set("src/ui/glyphs.js", (__exports) => {
+Object.defineProperties(__exports, { "promptDevice": { get: () => promptDevice, enumerable: true }, "bindGlyph": { get: () => bindGlyph, enumerable: true }, "guideDevice": { get: () => guideDevice, enumerable: true }, "deviceName": { get: () => deviceName, enumerable: true }, "glyphFor": { get: () => glyphFor, enumerable: true }, "hudGlyph": { get: () => hudGlyph, enumerable: true } });
+// ui/glyphs.js: what to draw for a player's bound action: a key cap
+// ({ key: code }) or a controller button ({ pad, fam }), read from the
+// current bindings, for whichever device that player used last.
+
+// The device player p's prompts show. `input.players` holds who is on what; a
+// controller nobody has claimed also drives a keyboard Player 1 (input.js), who
+// then sees its buttons while it's the device used last.
+function promptDevice(input, nav, p) {
+  let dev = input.players[p]?.device || 'kb:solo';
+  if (dev === 'cpu') dev = input.players[0].device === 'cpu' ? 'kb:solo' : input.players[0].device;
+  if ((p === 0 || dev === input.players[0].device) && dev.startsWith('kb:') && nav.last.kind === 'pad' && !input.players.some((pl) => pl.device === `pad:${nav.last.index}`)) return `pad:${nav.last.index}`;
+  return dev;
+}
+
+function bindGlyph(input, nav, dev, action) {
+  if (dev.startsWith('pad:')) {
+    const b = input.controls.pad.pad(action)[0];
+    return { pad: b ?? 0, fam: nav.padFam(+dev.slice(4)) };
+  }
+  const preset = dev.startsWith('kb:') ? dev.slice(3) : 'solo';
+  const k = input.controls[preset].keys(action)[0];
+  return { key: k || 'Space' };
+}
+
+// Glyph for a player's action, for prompts.
+const glyphFor = (input, nav, p, action) => bindGlyph(input, nav, promptDevice(input, nav, p), action);
+// The same for a player's own HUD prompts: none for the CPU or the Training dummy.
+const hudGlyph = (input, nav, p, action) => (input.players[p].device === 'cpu' ? null : glyphFor(input, nav, p, action));
+
+// The device the person is using now, for guidance outside a fight (How to
+// Play, the Gallery): the controller used last, or Player 1's own keyboard keys.
+function guideDevice(input, nav) {
+  if (nav.last.kind === 'pad') return `pad:${nav.last.index}`;
+  const dev = input.players[0].device;
+  return dev.startsWith('kb:') ? dev : 'kb:solo';
+}
+
+function deviceName(dev, nav) {
+  if (!dev) return '';
+  if (dev === 'cpu') return 'CPU';
+  if (dev.startsWith('pad:')) return `Controller ${+dev.slice(4) + 1}`;
+  return { 'kb:solo': 'Keyboard', 'kb:left': 'Keyboard: Left half', 'kb:laptop': 'Keyboard: Laptop keys', 'kb:numpad': 'Keyboard: Numpad' }[dev] || dev;
+}
+});
+
 // ── src/screens/fight.js ──
 __defs.set("src/screens/fight.js", (__exports) => {
 Object.defineProperties(__exports, { "createFightScreen": { get: () => createFightScreen, enumerable: true } });
@@ -8062,10 +8402,11 @@ Object.defineProperties(__exports, { "createFightScreen": { get: () => createFig
 const { createMatch, step, skipIntro } = __req("src/fight/sim.js");
 const { createFightRenderer } = __req("src/render/fight.js");
 const { drawMoveList } = __req("src/render/movelist.js");
+const { hudGlyph } = __req("src/ui/glyphs.js");
 
-function createFightScreen({ ctx, input, audio, opts }) {
+function createFightScreen({ ctx, input, nav, audio, opts }) {
   const label = (p, action) => input.label(p, action);
-  const render = createFightRenderer(ctx, { label, stageUrl: opts.stageUrl, gods: [opts.match.p1, opts.match.p2] });
+  const render = createFightRenderer(ctx, { glyph: (p, action) => hudGlyph(input, nav, p, action), stageUrl: opts.stageUrl, gods: [opts.match.p1, opts.match.p2] });
   render.R.rematchHint = true; // only this bare engine screen rematches on Backspace
   let s = null, log = null, matchOpts = null;
   let paused = false, pauseFocus = 0;
@@ -8375,300 +8716,6 @@ function createNav({ input, canvas, padSource }) {
     },
     clearHeld() { held.clear(); },
   };
-}
-});
-
-// ── src/ui/kit.js ──
-__defs.set("src/ui/kit.js", (__exports) => {
-Object.defineProperties(__exports, { "img": { get: () => img, enumerable: true }, "loadImg": { get: () => loadImg, enumerable: true }, "cover": { get: () => cover, enumerable: true }, "contain": { get: () => contain, enumerable: true }, "rr": { get: () => rr, enumerable: true }, "clay": { get: () => clay, enumerable: true }, "backdrop": { get: () => backdrop, enumerable: true }, "shade": { get: () => shade, enumerable: true }, "text": { get: () => text, enumerable: true }, "wrap": { get: () => wrap, enumerable: true }, "para": { get: () => para, enumerable: true }, "logo": { get: () => logo, enumerable: true }, "arrow": { get: () => arrow, enumerable: true }, "keycap": { get: () => keycap, enumerable: true }, "padGlyph": { get: () => padGlyph, enumerable: true }, "padGlyphWidth": { get: () => padGlyphWidth, enumerable: true }, "prompts": { get: () => prompts, enumerable: true }, "stars": { get: () => stars, enumerable: true }, "spiral": { get: () => spiral, enumerable: true }, "PAL": { get: () => PAL, enumerable: true }, "FONT": { get: () => FONT, enumerable: true }, "TITLE": { get: () => TITLE, enumerable: true }, "imgReady": { get: () => imgReady, enumerable: true }, "keyName": { get: () => keyName, enumerable: true }, "FOOT": { get: () => FOOT, enumerable: true } });
-const { setSrc } = __req("src/net.js");
-// ui/kit.js: the look of every menu screen, drawn on the 1280×720 canvas:
-// palette and fonts, clay panels and buttons, key caps and controller
-// glyphs (PlayStation shapes drawn in code), arrow icons, wrapped text,
-// the logo, and a small image cache with graceful fallbacks.
-
-const PAL = {
-  abyss: '#1b1530', deep: '#120e20', violet: '#4b2f78', indigo: '#2a2350', yellow: '#e0c040', bone: '#efe3c8',
-  ochre: '#c98a4a', green: '#7fdcaa', lilac: '#b991ee', red: '#d8544a', grey: 'rgba(239,227,200,0.45)', dim: 'rgba(239,227,200,0.7)',
-};
-const FONT = (px, w = 600) => `${w} ${px}px Fredoka, "Trebuchet MS", system-ui, sans-serif`;
-const TITLE = (px, w = 700) => `${w} ${px}px "Grenze Gotisch", Georgia, serif`;
-
-// ── images ──
-const imgs = new Map();
-function img(url) {
-  let e = imgs.get(url);
-  if (!e) {
-    e = { im: new Image(), ok: false, failed: false };
-    e.im.onload = () => { e.ok = true; };
-    setSrc(e.im, url, () => { e.failed = true; });
-    imgs.set(url, e);
-  }
-  return e;
-}
-const imgReady = (url) => img(url).ok;
-function loadImg(url) {
-  const e = img(url);
-  if (e.ok || e.failed) return Promise.resolve(e.ok);
-  return new Promise((res) => { e.im.addEventListener('load', () => res(true)); e.im.addEventListener('error', () => res(false)); });
-}
-// Draw an image to cover a rect (cropping), if loaded. Returns true if drawn.
-function cover(ctx, url, x, y, w, h, alpha = 1) {
-  const e = img(url);
-  if (!e.ok) return false;
-  const iw = e.im.width, ih = e.im.height, k = Math.max(w / iw, h / ih);
-  const sw = w / k, sh = h / k;
-  ctx.save(); ctx.globalAlpha = alpha;
-  ctx.drawImage(e.im, (iw - sw) / 2, (ih - sh) / 2, sw, sh, x, y, w, h);
-  ctx.restore();
-  return true;
-}
-function contain(ctx, url, x, y, w, h, alpha = 1) {
-  const e = img(url);
-  if (!e.ok) return false;
-  const k = Math.min(w / e.im.width, h / e.im.height);
-  const dw = e.im.width * k, dh = e.im.height * k;
-  ctx.save(); ctx.globalAlpha = alpha;
-  ctx.drawImage(e.im, x + (w - dw) / 2, y + (h - dh) / 2, dw, dh);
-  ctx.restore();
-  return true;
-}
-
-// ── shapes ──
-function rr(ctx, x, y, w, h, r) {
-  r = Math.min(r, w / 2, h / 2);
-  ctx.beginPath(); ctx.moveTo(x + r, y); ctx.arcTo(x + w, y, x + w, y + h, r); ctx.arcTo(x + w, y + h, x, y + h, r);
-  ctx.arcTo(x, y + h, x, y, r); ctx.arcTo(x, y, x + w, y, r); ctx.closePath();
-}
-// A lumpy clay slab: a rounded rect whose edge wobbles a little (fixed per rect).
-function clay(ctx, x, y, w, h, { fill = 'rgba(42,35,80,0.92)', edge = 'rgba(14,10,26,0.9)', r = 16, lw = 4, glow = null } = {}) {
-  ctx.save();
-  if (glow) { ctx.shadowColor = glow; ctx.shadowBlur = 18; }
-  const thumb = h > 70;
-  ctx.fillStyle = fill;
-  rr(ctx, x, y, w, h, r); ctx.fill();
-  ctx.shadowBlur = 0;
-  ctx.lineWidth = lw; ctx.strokeStyle = edge; ctx.stroke();
-  // thumbprint highlight: a thin sheen just inside the top edge, top left,
-  // above any text the panel holds
-  if (thumb) {
-    rr(ctx, x, y, w, h, r); ctx.clip();
-    ctx.globalAlpha = 0.09; ctx.fillStyle = '#fff';
-    ctx.beginPath(); ctx.ellipse(x + r + Math.min(w * 0.18, 90), y + lw / 2 + 4, Math.min(w * 0.18, 90), 3.5, 0, 0, Math.PI * 2); ctx.fill();
-  }
-  ctx.restore();
-}
-
-// Background for menus: the night gradient with a dark sigil and slow motes on twos.
-function backdrop(ctx, t, url) {
-  if (!url || !cover(ctx, url, 0, 0, 1280, 720)) {
-    const g = ctx.createLinearGradient(0, 0, 0, 720);
-    g.addColorStop(0, '#2a2350'); g.addColorStop(1, '#0d0a18');
-    ctx.fillStyle = g; ctx.fillRect(0, 0, 1280, 720);
-  }
-  const tt = Math.floor(t / 5);
-  ctx.save();
-  for (let i = 0; i < 26; i++) {
-    const x = (i * 197 + tt * (1 + (i % 3))) % 1300 - 10, y = 720 - ((i * 131 + tt * (2 + (i % 4))) % 760);
-    ctx.globalAlpha = 0.12 + (i % 5) * 0.04; ctx.fillStyle = i % 2 ? '#7fdcaa' : '#b991ee';
-    ctx.beginPath(); ctx.ellipse(x, y, 3 + (i % 4), 2 + (i % 3), i, 0, Math.PI * 2); ctx.fill();
-  }
-  ctx.restore();
-}
-function shade(ctx, a = 0.55) { ctx.fillStyle = `rgba(10,7,20,${a})`; ctx.fillRect(0, 0, 1280, 720); }
-
-// ── text ──
-function text(ctx, s, x, y, { font = FONT(24), color = PAL.bone, align = 'left', base = 'alphabetic', stroke = null, lw = 6, maxW = 0 } = {}) {
-  ctx.font = font; ctx.textAlign = align; ctx.textBaseline = base;
-  if (maxW) {
-    // shrink to fit
-    let px = +/(\d+)px/.exec(font)[1];
-    while (ctx.measureText(s).width > maxW && px > 10) { px--; ctx.font = font.replace(/\d+px/, px + 'px'); }
-  }
-  if (stroke) { ctx.lineJoin = 'round'; ctx.lineWidth = lw; ctx.strokeStyle = stroke; ctx.strokeText(s, x, y); }
-  ctx.fillStyle = color; ctx.fillText(s, x, y);
-  ctx.textBaseline = 'alphabetic'; ctx.textAlign = 'left';
-}
-// Word-wrap into lines no wider than w. A newline in the text always breaks.
-// A very short last line (one word, or under a fifth of the width, like "is on.")
-// takes words from the line above until it's a fair length; never adds a line.
-function wrap(ctx, s, w, font) {
-  if (font) ctx.font = font;
-  return String(s).split('\n').flatMap((p) => wrapPart(ctx, p, w));
-}
-function wrapPart(ctx, s, w) {
-  const words = s.split(/\s+/);
-  const lines = [];
-  let cur = '';
-  for (const wd of words) {
-    const t = cur ? cur + ' ' + wd : wd;
-    if (ctx.measureText(t).width > w && cur) { lines.push(cur); cur = wd; } else cur = t;
-  }
-  if (cur) lines.push(cur);
-  const n = lines.length;
-  while (n > 1 && (!/\s/.test(lines[n - 1]) || ctx.measureText(lines[n - 1]).width < w * 0.2)) {
-    const prev = lines[n - 2].split(' ');
-    const cand = prev.pop() + ' ' + lines[n - 1];
-    if (prev.length < 2 || ctx.measureText(cand).width > w) break;
-    lines[n - 2] = prev.join(' '); lines[n - 1] = cand;
-  }
-  return lines;
-}
-function para(ctx, s, x, y, w, { font = FONT(22, 500), color = PAL.bone, lh = 30, align = 'left', stroke = null } = {}) {
-  const lines = wrap(ctx, s, w, font);
-  lines.forEach((l, i) => text(ctx, l, align === 'center' ? x + w / 2 : x, y + i * lh, { font, color, align, stroke, lw: 5 }));
-  return lines.length * lh;
-}
-
-// The logo, drawn in code: the game's name in Grenze Gotisch with a clay edge.
-function logo(ctx, x, y, size = 110, t = 0) {
-  const mark = img('assets/ui/logo-mark.webp');
-  if (mark.ok) {
-    ctx.save(); ctx.globalAlpha = 0.6;
-    const s = size * 1.9;
-    ctx.translate(x, y - size * 0.35); ctx.rotate(Math.sin(Math.floor(t / 5) / 9) * 0.03);
-    ctx.drawImage(mark.im, -s / 2, -s / 2, s, s); ctx.restore();
-  }
-  ctx.save();
-  ctx.font = TITLE(size); ctx.textAlign = 'center';
-  ctx.lineJoin = 'round';
-  ctx.lineWidth = size * 0.16; ctx.strokeStyle = '#120e20'; ctx.strokeText('Eldritch Clayhem', x, y);
-  ctx.shadowColor = 'rgba(0,0,0,0.6)'; ctx.shadowOffsetY = 5; ctx.shadowBlur = 6;
-  const g = ctx.createLinearGradient(0, y - size, 0, y);
-  g.addColorStop(0, '#f4e07a'); g.addColorStop(0.55, '#e0c040'); g.addColorStop(1, '#b07a2a');
-  ctx.fillStyle = g; ctx.fillText('Eldritch Clayhem', x, y);
-  ctx.restore();
-}
-
-// ── glyphs ──
-function arrow(ctx, x, y, dx, dy, size, color) {
-  const len = Math.hypot(dx, dy);
-  ctx.save(); ctx.fillStyle = color; ctx.strokeStyle = color;
-  if (!len) { ctx.beginPath(); ctx.arc(x, y, size / 5, 0, Math.PI * 2); ctx.fill(); ctx.restore(); return; }
-  const ux = dx / len, uy = dy / len;
-  ctx.lineWidth = size / 4; ctx.lineCap = 'round';
-  ctx.beginPath(); ctx.moveTo(x - ux * size / 2, y - uy * size / 2); ctx.lineTo(x + ux * size / 4, y + uy * size / 4); ctx.stroke();
-  ctx.beginPath(); ctx.moveTo(x + ux * size / 2, y + uy * size / 2);
-  ctx.lineTo(x + ux * size / 8 - uy * size / 3, y + uy * size / 8 + ux * size / 3);
-  ctx.lineTo(x + ux * size / 8 + uy * size / 3, y + uy * size / 8 - ux * size / 3); ctx.closePath(); ctx.fill();
-  ctx.restore();
-}
-const ARROW_KEYS = { ArrowUp: [0, -1], ArrowDown: [0, 1], ArrowLeft: [-1, 0], ArrowRight: [1, 0] };
-const KEY_NAMES = { Space: 'Space', Enter: 'Enter', Escape: 'Esc', Backspace: 'Backspace', Comma: ',', Period: '.', Slash: '/', Semicolon: ';', Quote: "'", BracketLeft: '[', BracketRight: ']', Minus: '-', Equal: '=', Backquote: '`', Backslash: '\\' };
-const keyName = (code) => KEY_NAMES[code] ?? code.replace(/^Key|^Digit/, '').replace(/^Numpad/, 'Num ').replace(/^ShiftLeft$/, 'L Shift');
-// A key cap for an event.code; arrows drawn as icons. Returns its width.
-function keycap(ctx, code, x, y, h = 30, { color = PAL.bone, ink = PAL.abyss, dim = false } = {}) {
-  const ar = ARROW_KEYS[code];
-  const label = ar ? '' : keyName(code);
-  ctx.font = FONT(Math.round(h * 0.55), 700);
-  const w = ar ? h : Math.max(h, ctx.measureText(label).width + h * 0.6);
-  ctx.save();
-  ctx.globalAlpha = dim ? 0.45 : 1;
-  ctx.fillStyle = 'rgba(0,0,0,0.45)'; rr(ctx, x, y + 3, w, h, h * 0.22); ctx.fill();
-  ctx.fillStyle = color; rr(ctx, x, y, w, h, h * 0.22); ctx.fill();
-  if (ar) arrow(ctx, x + w / 2, y + h / 2, ar[0], ar[1], h * 0.6, ink);
-  else { ctx.fillStyle = ink; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(label, x + w / 2, y + h / 2 + 1); }
-  ctx.restore();
-  return w;
-}
-// A controller button glyph. fam: 'ps' | 'xbox' | 'nintendo'. Returns its width.
-const XB = { 0: 'A', 1: 'B', 2: 'X', 3: 'Y', 4: 'LB', 5: 'RB', 6: 'LT', 7: 'RT', 8: 'View', 9: 'Menu', 12: '', 13: '', 14: '', 15: '' };
-const NIN = { 0: 'B', 1: 'A', 2: 'Y', 3: 'X', 4: 'L', 5: 'R', 6: 'ZL', 7: 'ZR', 8: '−', 9: '+' };
-const PSN = { 4: 'L1', 5: 'R1', 6: 'L2', 7: 'R2', 8: 'Create', 9: 'Options' };
-const XB_COL = { 0: '#6cc04a', 1: '#d8544a', 2: '#4a8ad8', 3: '#e0c040' };
-function padGlyph(ctx, fam, b, x, y, h = 30) {
-  ctx.save();
-  if (b >= 12 && b <= 15) { // d-pad direction
-    const d = { 12: [0, -1], 13: [0, 1], 14: [-1, 0], 15: [1, 0] }[b];
-    ctx.fillStyle = '#3a3150'; rr(ctx, x, y, h, h, h * 0.2); ctx.fill();
-    arrow(ctx, x + h / 2, y + h / 2, d[0], d[1], h * 0.6, PAL.bone);
-    ctx.restore(); return h;
-  }
-  if (b <= 3) {
-    ctx.fillStyle = '#1b1530'; ctx.beginPath(); ctx.arc(x + h / 2, y + h / 2, h / 2, 0, Math.PI * 2); ctx.fill();
-    ctx.lineWidth = 2; ctx.strokeStyle = PAL.bone; ctx.stroke();
-    const cx = x + h / 2, cy = y + h / 2, r = h * 0.24;
-    if (fam === 'ps') {
-      ctx.lineWidth = h * 0.09; ctx.lineCap = 'round';
-      if (b === 0) { ctx.strokeStyle = '#8ab4f8'; ctx.beginPath(); ctx.moveTo(cx - r, cy - r); ctx.lineTo(cx + r, cy + r); ctx.moveTo(cx + r, cy - r); ctx.lineTo(cx - r, cy + r); ctx.stroke(); }
-      if (b === 1) { ctx.strokeStyle = '#f07878'; ctx.beginPath(); ctx.arc(cx, cy, r, 0, Math.PI * 2); ctx.stroke(); }
-      if (b === 2) { ctx.strokeStyle = '#f0a0d8'; ctx.strokeRect(cx - r * 0.9, cy - r * 0.9, r * 1.8, r * 1.8); }
-      if (b === 3) { ctx.strokeStyle = '#6fe0b8'; ctx.beginPath(); ctx.moveTo(cx, cy - r * 1.05); ctx.lineTo(cx + r, cy + r * 0.75); ctx.lineTo(cx - r, cy + r * 0.75); ctx.closePath(); ctx.stroke(); }
-    } else {
-      const s = (fam === 'nintendo' ? NIN : XB)[b];
-      ctx.fillStyle = fam === 'nintendo' ? PAL.bone : XB_COL[b];
-      ctx.font = FONT(Math.round(h * 0.55), 700); ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-      ctx.fillText(s, cx, cy + 1);
-    }
-    ctx.restore(); return h;
-  }
-  const label = fam === 'ps' ? PSN[b] : fam === 'nintendo' ? NIN[b] : XB[b];
-  ctx.font = FONT(Math.round(h * 0.5), 700);
-  const w = Math.max(h * 1.2, ctx.measureText(label || 'B' + b).width + h * 0.5);
-  ctx.fillStyle = '#1b1530'; rr(ctx, x, y, w, h, h * 0.45); ctx.fill();
-  ctx.lineWidth = 2; ctx.strokeStyle = PAL.bone; ctx.stroke();
-  ctx.fillStyle = PAL.bone; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-  ctx.fillText(label || 'B' + b, x + w / 2, y + h / 2 + 1);
-  ctx.restore();
-  return w;
-}
-function padGlyphWidth(ctx, fam, b, h = 30) {
-  if (b <= 3 || (b >= 12 && b <= 15)) return h;
-  const label = fam === 'ps' ? PSN[b] : fam === 'nintendo' ? NIN[b] : XB[b];
-  ctx.font = FONT(Math.round(h * 0.5), 700);
-  return Math.max(h * 1.2, ctx.measureText(label || 'B' + b).width + h * 0.5);
-}
-
-// A row of prompts: [[glyphSpec, 'Words'], …] where glyphSpec is
-// { key: code } | { pad: index, fam } | null. Drawn from (x, y) aligned.
-// Every screen's footer prompts sit at this height (top of the glyphs), h 24.
-const FOOT = 684;
-function prompts(ctx, items, x, y, { align = 'center', h = 28, color = PAL.bone, gap = 34 } = {}) {
-  ctx.font = FONT(Math.round(h * 0.72), 600);
-  const widths = items.map(([g, words]) => {
-    let w = 0;
-    for (const gg of [].concat(g || [])) w += (gg.key ? measureKey(ctx, gg.key, h) : padGlyphWidth(ctx, gg.fam, gg.pad, h)) + 4;
-    ctx.font = FONT(Math.round(h * 0.72), 600);
-    return w + 6 + ctx.measureText(words).width;
-  });
-
-  const total = widths.reduce((a, b) => a + b, 0) + gap * (items.length - 1);
-  let cx = align === 'center' ? x - total / 2 : align === 'right' ? x - total : x;
-  const out = [];
-  items.forEach(([g, words], i) => {
-    const x0 = cx;
-    for (const gg of [].concat(g || [])) cx += (gg.key ? keycap(ctx, gg.key, cx, y, h) : padGlyph(ctx, gg.fam, gg.pad, cx, y, h)) + 4;
-    text(ctx, words, cx + 6, y + h * 0.74, { font: FONT(Math.round(h * 0.72), 600), color, stroke: 'rgba(10,7,20,0.8)', lw: 4 });
-    out.push({ x: x0, w: widths[i], words });
-    cx = x0 + widths[i] + gap;
-  });
-  return out;
-}
-function measureKey(ctx, code, h) {
-  if (ARROW_KEYS[code]) return h;
-  ctx.font = FONT(Math.round(h * 0.55), 700);
-  return Math.max(h, ctx.measureText(keyName(code)).width + h * 0.6);
-}
-
-// Stars (difficulty).
-function stars(ctx, n, x, y, size = 16, max = 5) {
-  for (let i = 0; i < max; i++) {
-    const cx = x + i * (size * 1.3) + size / 2, cy = y + size / 2;
-    ctx.beginPath();
-    for (let k = 0; k < 10; k++) {
-      const r = k % 2 ? size * 0.22 : size * 0.5, a = -Math.PI / 2 + (k * Math.PI) / 5;
-      ctx.lineTo(cx + Math.cos(a) * r, cy + Math.sin(a) * r);
-    }
-    ctx.closePath(); ctx.fillStyle = i < n ? PAL.yellow : 'rgba(239,227,200,0.2)'; ctx.fill();
-  }
-}
-
-// A dizzy spiral (results puddle, KO).
-function spiral(ctx, x, y, r, t, color = PAL.yellow) {
-  ctx.save(); ctx.strokeStyle = color; ctx.lineWidth = 3; ctx.beginPath();
-  const rot = Math.floor(t / 5) * 0.5;
-  for (let a = 0; a < Math.PI * 6; a += 0.2) { const rr2 = (a / (Math.PI * 6)) * r; ctx.lineTo(x + Math.cos(a + rot) * rr2, y + Math.sin(a + rot) * rr2 * 0.5); }
-  ctx.stroke(); ctx.restore();
 }
 });
 
@@ -9016,42 +9063,6 @@ function choiceScreen(app, o) {
 }
 });
 
-// ── src/ui/glyphs.js ──
-__defs.set("src/ui/glyphs.js", (__exports) => {
-Object.defineProperties(__exports, { "promptDevice": { get: () => promptDevice, enumerable: true }, "bindGlyph": { get: () => bindGlyph, enumerable: true }, "deviceName": { get: () => deviceName, enumerable: true }, "glyphFor": { get: () => glyphFor, enumerable: true } });
-// ui/glyphs.js: what to draw for a player's bound action: a key cap
-// ({ key: code }) or a controller button ({ pad, fam }), read from the
-// current bindings, for whichever device that player used last.
-
-function promptDevice(input, nav, p) {
-  let dev = input.players[p]?.device || 'kb:solo';
-  if (dev === 'cpu') dev = input.players[0].device === 'cpu' ? 'kb:solo' : input.players[0].device;
-  // A keyboard player who last touched an unclaimed controller sees its buttons.
-  if (dev.startsWith('kb:') && nav.last.kind === 'pad' && !input.players.some((pl) => pl.device === `pad:${nav.last.index}`)) return `pad:${nav.last.index}`;
-  return dev;
-}
-
-function bindGlyph(input, nav, dev, action) {
-  if (dev.startsWith('pad:')) {
-    const b = input.controls.pad.pad(action)[0];
-    return { pad: b ?? 0, fam: nav.padFam(+dev.slice(4)) };
-  }
-  const preset = dev.startsWith('kb:') ? dev.slice(3) : 'solo';
-  const k = input.controls[preset].keys(action)[0];
-  return { key: k || 'Space' };
-}
-
-// Glyph for a player's action, for prompts.
-const glyphFor = (input, nav, p, action) => bindGlyph(input, nav, promptDevice(input, nav, p), action);
-
-function deviceName(dev, nav) {
-  if (!dev) return '';
-  if (dev === 'cpu') return 'CPU';
-  if (dev.startsWith('pad:')) return `Controller ${+dev.slice(4) + 1}`;
-  return { 'kb:solo': 'Keyboard', 'kb:left': 'Keyboard: Left half', 'kb:laptop': 'Keyboard: Laptop keys', 'kb:numpad': 'Keyboard: Numpad' }[dev] || dev;
-}
-});
-
 // ── src/screens/options.js ──
 __defs.set("src/screens/options.js", (__exports) => {
 Object.defineProperties(__exports, { "controlsScreen": { get: () => controlsScreen, enumerable: true }, "settingsScreen": { get: () => settingsScreen, enumerable: true }, "devicesScreen": { get: () => devicesScreen, enumerable: true } });
@@ -9379,13 +9390,13 @@ function devicesScreen(app, o = {}) {
   }
   // The key test is the last row: choosing it starts testing, and then every
   // key and button only lights up; just Esc or the pad's View / Share / −
-  // (button 8) stops it, so a game key bound to Back can't leave the screen.
+  // (button 8) stops it (the prompt shows the one for the device used last), so a game key bound to Back can't leave the screen.
   const rows = o.two ? ['p0', 'p1', 'swap', 'go', 'test'] : ['p0', 'go', 'test'];
   const y0 = 200 + (rows.length - 1) * 90 + 10;
   const rowRect = (r) => (rows[r] === 'test' ? [140, y0, 1000, 104]
     : [rows[r] === 'go' || rows[r] === 'swap' ? 440 : 240, 200 + r * 90, rows[r] === 'go' || rows[r] === 'swap' ? 400 : 800, 70]);
   let testing = false;
-  const stopGlyphs = () => [{ key: 'Escape' }, ...(nav.padIndexes().length ? [{ pad: 8, fam: nav.fam() }] : [])];
+  const stopGlyphs = () => (nav.last.kind === 'pad' ? nav.glyph('reset') : { key: 'Escape' });
   return {
     name: 'devices',
     get typing() { return testing; }, // (M lights up here instead of muting)
@@ -9822,6 +9833,7 @@ const { PAL, FONT, TITLE, backdrop, clay, text, para, prompts, keycap, padGlyph,
 const { createMenu } = __req("src/ui/menu.js");
 const { drawStrike, drawIdle, strikeBox } = __req("src/ui/preview.js");
 const { createMoveListView } = __req("src/ui/movelist.js");
+const { guideDevice, bindGlyph } = __req("src/ui/glyphs.js");
 const { ORDER, godInfo, portraitUrl } = __req("src/data/gods.js");
 const { cardsScreen } = __req("src/screens/cards.js");
 const { default: TEXT } = __req("src/story-text.js");
@@ -9838,26 +9850,26 @@ function howtoScreen(app, o = {}) {
   const { ctx, nav, audio, input } = app;
   let t = 0, page = 0;
   if (!app.save.data.howtoSeen) app.save.set('howtoSeen', true); // then "How to Play first?" isn't asked
-  const solo = input.controls.solo, left = input.controls.left, pad = input.controls.pad;
-  const fam = () => nav.fam();
-  const K = (c, a) => ({ key: c.keys(a)[0] });
-  const P = (a) => ({ pad: pad.pad(a)[0], fam: fam() });
+  // Only the device in use: a controller's buttons, or Player 1's own keys.
+  const dev = () => guideDevice(input, nav);
+  const onPad = () => dev().startsWith('pad:');
+  const G = (a) => bindGlyph(input, nav, dev(), a);
+  const cap = (g, x, y, h) => (g.key ? keycap(ctx, g.key, x, y, h) : padGlyph(ctx, g.fam, g.pad, x, y, h));
   // glyph line: drawn icons and words, left to right
   function line(items, x, y, h = 30) {
     for (const it of items) {
       if (typeof it === 'string' && /^[.,]/.test(it)) x -= 5; // punctuation hugs the key before it
       if (typeof it === 'string') { text(ctx, it, x, y + h * 0.74, { font: FONT(22, 500) }); ctx.font = FONT(22, 500); x += ctx.measureText(it).width + 8; }
       else if (it.dir) { arrow(ctx, x + h / 2, y + h / 2, it.dir[0], it.dir[1], h * 0.7, PAL.yellow); x += h + 2; }
-      else if (it.key) x += keycap(ctx, it.key, x, y, h) + 6;
-      else x += padGlyph(ctx, it.fam, it.pad, x, y, h) + 6;
+      else x += cap(it, x, y, h) + 6;
     }
     return x;
   }
-  function twoByTwo(c, x, y, title) {
-    text(ctx, title, x + 70, y - 12, { font: FONT(16, 600), color: PAL.dim, align: 'center' });
+  function twoByTwo(x, y) {
+    text(ctx, 'Keyboard', x + 57, y - 12, { font: FONT(16, 600), color: PAL.dim, align: 'center' });
     const pos = [['light', 0, 0], ['medium', 1, 0], ['heavy', 0, 1], ['eldritch', 1, 1]];
     for (const [a, cx, cy] of pos) {
-      keycap(ctx, c.keys(a)[0], x + cx * 74, y + cy * 66, 40);
+      cap(G(a), x + cx * 74, y + cy * 66, 40);
       text(ctx, a[0].toUpperCase() + a.slice(1), x + cx * 74 + 20, y + cy * 66 + 56, { font: FONT(13, 600), color: PAL.dim, align: 'center' });
     }
   }
@@ -9865,8 +9877,7 @@ function howtoScreen(app, o = {}) {
     text(ctx, 'Controller', x, y - 12, { font: FONT(16, 600), color: PAL.dim, align: 'center' });
     const pos = [['medium', 0, 0], ['light', -1, 1], ['eldritch', 1, 1], ['heavy', 0, 2]];
     for (const [a, dx, dy] of pos) {
-      const b = pad.pad(a)[0];
-      padGlyph(ctx, fam(), b, x - 20 + dx * 52, y + dy * 44, 40);
+      cap(G(a), x - 20 + dx * 52, y + dy * 44, 40);
       const lx = dx < 0 ? x - 78 : dx > 0 ? x + 78 : x + 28;
       text(ctx, a[0].toUpperCase() + a.slice(1), lx, y + dy * 44 + 25, { font: FONT(13, 600), color: PAL.dim, align: dx < 0 ? 'right' : 'left' });
     }
@@ -9874,23 +9885,19 @@ function howtoScreen(app, o = {}) {
   const body = [
     () => {
       let y = 200;
-      line(['Walk with', K(solo, 'left'), K(solo, 'right'), 'or', P('left'), P('right'), '. Jump with', K(solo, 'up'), ', crouch with', K(solo, 'down'), '.'], 430, y); y += 56;
-      // Dash: the controller's dash button only for a controller player (the
-      // device used last); the keyboard has none unless one is bound.
-      const kbDash = solo.keys('dash').length ? [', or hold', K(solo, 'dash'), 'and a direction'] : [];
-      line(nav.last.kind === 'pad' ? ['Dash: double-tap forward / back, or hold', P('dash'), 'and a direction.']
-        : kbDash.length ? ['Dash: double-tap forward / back', ...kbDash, '.'] : ['Dash: double-tap forward / back.'], 430, y); y += 56;
+      line(['Walk with', ...(onPad() ? ['the left stick or'] : []), G('left'), G('right'), '. Jump with', G('up'), ', crouch with', G('down'), '.'], 430, y); y += 56;
+      // Dash has its own button on a controller; a keyboard has none unless one is bound.
+      const dash = onPad() || input.controls[dev().slice(3)].keys('dash').length;
+      line(dash ? ['Dash: double-tap forward / back, or hold', G('dash'), 'and a direction.'] : ['Dash: double-tap forward / back.'], 430, y); y += 56;
       line(['Block: hold', { dir: [-1, 0] }, 'back, away from your foe.'], 430, y); y += 56;
       line(['Low attacks: hold', { dir: [-1, 1] }, 'down-back.'], 430, y); y += 56;
       para(ctx, 'Jump-ins and overhead specials must be blocked standing. A blocked hit costs no health, only a little Dread.', 430, y + 22, 780, { font: FONT(22, 500), color: PAL.dim, lh: 30 });
     },
     () => {
-      twoByTwo(solo, 440, 210, 'Keyboard');
-      twoByTwo(left, 660, 210, 'Shared keyboard (P1)');
-      diamond(1000, 210);
+      if (onPad()) diamond(820, 210); else twoByTwo(763, 210);
       let y = 390;
-      line(['Chain', K(solo, 'light'), K(solo, 'medium'), K(solo, 'heavy'), K(solo, 'eldritch'), 'in order, on hit or block.'], 430, y); y += 50;
-      line(['Throw up close:', K(solo, 'throw'), P('throw'), 'or Light + Medium together.'], 430, y); y += 50;
+      line(['Chain', G('light'), G('medium'), G('heavy'), G('eldritch'), 'in order, on hit or block.'], 430, y); y += 50;
+      line(['Throw up close:', G('throw'), 'or Light + Medium together.'], 430, y); y += 50;
       line(['Break a throw: press Throw just as you are grabbed.'], 430, y); y += 50;
       line(['Hold', { dir: [-1, 0] }, 'back while throwing to throw backwards.'], 430, y);
     },
@@ -9904,11 +9911,11 @@ function howtoScreen(app, o = {}) {
     },
     () => {
       let y = 200;
-      line(['At 50 Dread:', K(solo, 'madness'), P('madness'), 'Madness (or Heavy + Eldritch).'], 430, y); y += 46;
+      line(['At 50 Dread:', G('madness'), 'Madness (or Heavy + Eldritch).'], 430, y); y += 46;
       para(ctx, 'If it lands, your foe\'s directions turn 90°, 180° or 270° for 10 seconds. A compass shows which way is which.', 430, y + 20, 780, { font: FONT(21, 500), color: PAL.dim, lh: 28 }); y += 86;
-      line(['Maddened? Snap Out:', K(solo, 'snap'), P('snap'), '(your own key).'], 430, y); y += 46;
+      line(['Maddened? Snap Out:', G('snap'), '.'], 430, y); y += 46;
       para(ctx, 'It costs 20% of your health, but never knocks you out, and your controls come back at once.', 430, y + 20, 780, { font: FONT(21, 500), color: PAL.dim, lh: 28 }); y += 86;
-      line(['At 100 Dread:', { dir: [0, 1] }, { dir: [1, 1] }, { dir: [1, 0] }, '+', K(solo, 'madness'), P('madness'), 'Horror.'], 430, y); y += 46;
+      line(['At 100 Dread:', { dir: [0, 1] }, { dir: [1, 1] }, { dir: [1, 0] }, '+', G('madness'), 'Horror.'], 430, y); y += 46;
       para(ctx, 'A devastating blow. If it finishes the round, it plays the god\'s Horror: a reality-melting finishing sequence.', 430, y + 20, 780, { font: FONT(21, 500), color: PAL.dim, lh: 28 });
     },
   ];
@@ -10078,7 +10085,7 @@ function galleryScreen(app, o = {}) {
       if (tab === 2) {
         if (!save.isUnlocked(pick.id) || !app.available(pick.id)) { audio.play('menu-back'); return; }
         audio.play('menu-confirm');
-        moves = createMoveListView({ sides: () => [{ god: pick.id, who: godInfo(pick.id).epithet, angle: 0, dev: 'kb:solo' }] });
+        moves = createMoveListView({ sides: () => [{ god: pick.id, who: godInfo(pick.id).epithet, angle: 0, dev: guideDevice(input, nav) }] });
       }
     },
     render() {
@@ -10693,7 +10700,7 @@ const { stageUrl, STAGES, godInfo } = __req("src/data/gods.js");
 const { PAL, FONT, TITLE, clay, text, shade, prompts, keycap, padGlyph, arrow, para, FOOT } = __req("src/ui/kit.js");
 const { createMenu } = __req("src/ui/menu.js");
 const { createMoveListView } = __req("src/ui/movelist.js");
-const { glyphFor, promptDevice, deviceName } = __req("src/ui/glyphs.js");
+const { glyphFor, hudGlyph, promptDevice, deviceName } = __req("src/ui/glyphs.js");
 
 const STUN = ['hitstun', 'blockstun', 'juggle', 'knockdown', 'getup', 'thrown'];
 const FREE = ['idle', 'walk', 'crouch', 'guard'];
@@ -10707,7 +10714,7 @@ function createBattle(app, o) {
   const training = o.mode === 'training';
   const humans = [0, 1].filter((i) => !(o.ai && o.ai[i]) && !(training && i === 1));
   const vsCpu = humans.length === 1 && !training;
-  const label = (p, action) => input.label(p, action);
+  const glyph = (p, action) => hudGlyph(input, nav, p, action);
   let render = null, s = null;
   const usedPads = new Set(nav.last?.kind === 'pad' ? [nav.last.index] : []); // pads pressed during this battle
   let paused = null;        // null | 'menu' | 'moves' | 'train' | 'disconnect' | 'tips'
@@ -10742,7 +10749,7 @@ function createBattle(app, o) {
   }
   function start(keepTraining = true) {
     releaseSprites([o.p1, o.p2], o.looks || [null, null]);
-    render = createFightRenderer(ctx, { label, stageUrl: stageUrl(o.stage), gods: [o.p1, o.p2], audio: fxAudio });
+    render = createFightRenderer(ctx, { glyph, stageUrl: stageUrl(o.stage), gods: [o.p1, o.p2], audio: fxAudio });
     render.R.looks = o.looks || [null, null];
     for (const i of [0, 1]) if (render.R.looks[i]) makeLook([o.p1, o.p2][i], render.R.looks[i]);
     s = createMatch(matchOpts());
@@ -11026,10 +11033,8 @@ function createBattle(app, o) {
     text(ctx, 'Before you fight', 640, 210, { font: TITLE(52), color: PAL.yellow, align: 'center' });
     const p = humans[0] ?? 0;
     const g = (a) => glyphFor(input, nav, p, a);
-    const dev = promptDevice(input, nav, p);
-    const back = dev.startsWith('pad:') ? { pad: 14, fam: nav.padFam(+dev.slice(4)) } : { key: input.controls[dev.slice(3) || 'solo']?.keys('left')[0] || 'KeyA' };
     const rows = [
-      [[back], 'Hold back (away from your foe) to block. Hold down-back for low attacks.'],
+      [[g(s.f[p].facing > 0 ? 'left' : 'right')], 'Hold back (away from your foe) to block. Hold down-back for low attacks.'],
       [[g('light'), g('medium'), g('heavy')], 'Chain Light, Medium, Heavy: each cancels into the next on hit or block.'],
       [[g('madness')], 'At 50 Dread, Madness twists your foe\'s controls. At 100, a Horror.'],
     ];
@@ -11937,7 +11942,7 @@ function devFightOpts(o = {}) {
     },
   };
 }
-function devFight(o) { const sc = createFightScreen({ ctx, input, audio, opts: devFightOpts(o) }); return app.go(sc, { wipe: false }); }
+function devFight(o) { const sc = createFightScreen({ ctx, input, nav, audio, opts: devFightOpts(o) }); return app.go(sc, { wipe: false }); }
 
 // Start once the fonts are in (so the title never jumps from a stand-in font).
 const fontsReady = Promise.race([

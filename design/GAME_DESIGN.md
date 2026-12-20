@@ -228,7 +228,7 @@ The AI plays like a person: it writes the same input bitmask a device would. It 
 
 - **Title**: claygen diorama (Cthulhu facing Dagon and a Shoggoth on a clay rock in a **clay sea**: a lumpy sea-green plane in the same scene), logo, "Press any key / Press any button".
 - **Main menu**: Story, Vs CPU, Versus, Training, How to Play, Gallery, Settings, Credits.
-- **How to Play**: 4 short pages: moving and blocking; attacks, chains and throws; specials and Dread; Madness, Snap Out and Horror. Example pictures are Cthulhu's preview strip (loaded with the UI), with the bound keyboard 2×2 / pad diamond drawn side by side. Each page reads the current bindings (Left half too).
+- **How to Play**: 4 short pages: moving and blocking; attacks, chains and throws; specials and Dread; Madness, Snap Out and Horror. Example pictures are Cthulhu's preview strip (loaded with the UI), with the 2×2 of keys or the pad diamond. Each page reads the current bindings and shows only the device in use (the one touched last): a controller's buttons, or the keyboard keys Player 1 is using; it switches as soon as the player does.
 - **Character select**: 3×3 grid of clay portraits (locked: a sealed sigil "???" with the unlock hint); the hovered god's idle loop (from its preview strip) with name, epithet, style line, difficulty stars; P1 left, P2 right. **Throw** toggles P2 colour; **holding Snap Out** opens the Move List.
 - **Stage select** (Versus, Vs CPU single match, Training): stage thumbnails + Random.
 - **Pre-fight**: VS splash (both portraits, names, stage name) while the two atlases load (a clay-thumb progress bar; at least 1.5 s; any button skips once loaded), then both intros, then "Round 1 … Fight!".

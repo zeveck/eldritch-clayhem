@@ -244,7 +244,7 @@ export function prompts(ctx, items, x, y, { align = 'center', h = 28, color = PA
   ctx.font = FONT(Math.round(h * 0.72), 600);
   const widths = items.map(([g, words]) => {
     let w = 0;
-    for (const gg of [].concat(g || [])) w += (gg.key ? measureKey(ctx, gg.key, h) : padGlyphWidth(ctx, gg.fam, gg.pad, h)) + 4;
+    for (const gg of [].concat(g || [])) w += (gg.key ? keycapWidth(ctx, gg.key, h) : padGlyphWidth(ctx, gg.fam, gg.pad, h)) + 4;
     ctx.font = FONT(Math.round(h * 0.72), 600);
     return w + 6 + ctx.measureText(words).width;
   });
@@ -261,7 +261,7 @@ export function prompts(ctx, items, x, y, { align = 'center', h = 28, color = PA
   });
   return out;
 }
-function measureKey(ctx, code, h) {
+export function keycapWidth(ctx, code, h) {
   if (ARROW_KEYS[code]) return h;
   ctx.font = FONT(Math.round(h * 0.55), 700);
   return Math.max(h, ctx.measureText(keyName(code)).width + h * 0.6);

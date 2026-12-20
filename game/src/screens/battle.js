@@ -18,7 +18,7 @@ import { stageUrl, STAGES, godInfo } from '../data/gods.js';
 import { PAL, FONT, TITLE, clay, text, shade, prompts, keycap, padGlyph, arrow, para, FOOT } from '../ui/kit.js';
 import { createMenu } from '../ui/menu.js';
 import { createMoveListView } from '../ui/movelist.js';
-import { glyphFor, promptDevice, deviceName } from '../ui/glyphs.js';
+import { glyphFor, hudGlyph, promptDevice, deviceName } from '../ui/glyphs.js';
 
 const STUN = ['hitstun', 'blockstun', 'juggle', 'knockdown', 'getup', 'thrown'];
 const FREE = ['idle', 'walk', 'crouch', 'guard'];
@@ -32,7 +32,7 @@ export function createBattle(app, o) {
   const training = o.mode === 'training';
   const humans = [0, 1].filter((i) => !(o.ai && o.ai[i]) && !(training && i === 1));
   const vsCpu = humans.length === 1 && !training;
-  const label = (p, action) => input.label(p, action);
+  const glyph = (p, action) => hudGlyph(input, nav, p, action);
   let render = null, s = null;
   const usedPads = new Set(nav.last?.kind === 'pad' ? [nav.last.index] : []); // pads pressed during this battle
   let paused = null;        // null | 'menu' | 'moves' | 'train' | 'disconnect' | 'tips'
@@ -67,7 +67,7 @@ export function createBattle(app, o) {
   }
   function start(keepTraining = true) {
     releaseSprites([o.p1, o.p2], o.looks || [null, null]);
-    render = createFightRenderer(ctx, { label, stageUrl: stageUrl(o.stage), gods: [o.p1, o.p2], audio: fxAudio });
+    render = createFightRenderer(ctx, { glyph, stageUrl: stageUrl(o.stage), gods: [o.p1, o.p2], audio: fxAudio });
     render.R.looks = o.looks || [null, null];
     for (const i of [0, 1]) if (render.R.looks[i]) makeLook([o.p1, o.p2][i], render.R.looks[i]);
     s = createMatch(matchOpts());
@@ -351,10 +351,8 @@ export function createBattle(app, o) {
     text(ctx, 'Before you fight', 640, 210, { font: TITLE(52), color: PAL.yellow, align: 'center' });
     const p = humans[0] ?? 0;
     const g = (a) => glyphFor(input, nav, p, a);
-    const dev = promptDevice(input, nav, p);
-    const back = dev.startsWith('pad:') ? { pad: 14, fam: nav.padFam(+dev.slice(4)) } : { key: input.controls[dev.slice(3) || 'solo']?.keys('left')[0] || 'KeyA' };
     const rows = [
-      [[back], 'Hold back (away from your foe) to block. Hold down-back for low attacks.'],
+      [[g(s.f[p].facing > 0 ? 'left' : 'right')], 'Hold back (away from your foe) to block. Hold down-back for low attacks.'],
       [[g('light'), g('medium'), g('heavy')], 'Chain Light, Medium, Heavy: each cancels into the next on hit or block.'],
       [[g('madness')], 'At 50 Dread, Madness twists your foe\'s controls. At 100, a Horror.'],
     ];

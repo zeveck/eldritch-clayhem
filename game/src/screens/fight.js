@@ -8,10 +8,11 @@
 import { createMatch, step, skipIntro } from '../fight/sim.js';
 import { createFightRenderer } from '../render/fight.js';
 import { drawMoveList } from '../render/movelist.js';
+import { hudGlyph } from '../ui/glyphs.js';
 
-export function createFightScreen({ ctx, input, audio, opts }) {
+export function createFightScreen({ ctx, input, nav, audio, opts }) {
   const label = (p, action) => input.label(p, action);
-  const render = createFightRenderer(ctx, { label, stageUrl: opts.stageUrl, gods: [opts.match.p1, opts.match.p2] });
+  const render = createFightRenderer(ctx, { glyph: (p, action) => hudGlyph(input, nav, p, action), stageUrl: opts.stageUrl, gods: [opts.match.p1, opts.match.p2] });
   render.R.rematchHint = true; // only this bare engine screen rematches on Backspace
   let s = null, log = null, matchOpts = null;
   let paused = false, pauseFocus = 0;

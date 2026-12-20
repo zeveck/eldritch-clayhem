@@ -2,11 +2,13 @@
 // ({ key: code }) or a controller button ({ pad, fam }), read from the
 // current bindings, for whichever device that player used last.
 
+// The device player p's prompts show. `input.players` holds who is on what; a
+// controller nobody has claimed also drives a keyboard Player 1 (input.js), who
+// then sees its buttons while it's the device used last.
 export function promptDevice(input, nav, p) {
   let dev = input.players[p]?.device || 'kb:solo';
   if (dev === 'cpu') dev = input.players[0].device === 'cpu' ? 'kb:solo' : input.players[0].device;
-  // A keyboard player who last touched an unclaimed controller sees its buttons.
-  if (dev.startsWith('kb:') && nav.last.kind === 'pad' && !input.players.some((pl) => pl.device === `pad:${nav.last.index}`)) return `pad:${nav.last.index}`;
+  if ((p === 0 || dev === input.players[0].device) && dev.startsWith('kb:') && nav.last.kind === 'pad' && !input.players.some((pl) => pl.device === `pad:${nav.last.index}`)) return `pad:${nav.last.index}`;
   return dev;
 }
 
@@ -22,6 +24,16 @@ export function bindGlyph(input, nav, dev, action) {
 
 // Glyph for a player's action, for prompts.
 export const glyphFor = (input, nav, p, action) => bindGlyph(input, nav, promptDevice(input, nav, p), action);
+// The same for a player's own HUD prompts: none for the CPU or the Training dummy.
+export const hudGlyph = (input, nav, p, action) => (input.players[p].device === 'cpu' ? null : glyphFor(input, nav, p, action));
+
+// The device the person is using now, for guidance outside a fight (How to
+// Play, the Gallery): the controller used last, or Player 1's own keyboard keys.
+export function guideDevice(input, nav) {
+  if (nav.last.kind === 'pad') return `pad:${nav.last.index}`;
+  const dev = input.players[0].device;
+  return dev.startsWith('kb:') ? dev : 'kb:solo';
+}
 
 export function deviceName(dev, nav) {
   if (!dev) return '';
