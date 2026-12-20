@@ -11,6 +11,7 @@
    - #1: Show only the controls for the device in use, not keyboard and controller together (https://github.com/zeveck/eldritch-clayhem/issues/1)
    - #5: The loss animation plays twice at the end of a match (https://github.com/zeveck/eldritch-clayhem/issues/5)
    - #6: Madness should trouble the stronger CPUs, even the boss (https://github.com/zeveck/eldritch-clayhem/issues/6)
+   - #4: The loser falls apart instead of melting (https://github.com/zeveck/eldritch-clayhem/issues/4). Not done yet: it needs the gods' claygen models (`.gamegen/clay/`, not in the repo), which weren't on the machine these fixes were made on.
 
 ## Settings
 
