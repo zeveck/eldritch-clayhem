@@ -10,6 +10,7 @@
    - #3: Opening: "The race is on." is split across two lines (https://github.com/zeveck/eldritch-clayhem/issues/3)
    - #1: Show only the controls for the device in use, not keyboard and controller together (https://github.com/zeveck/eldritch-clayhem/issues/1)
    - #5: The loss animation plays twice at the end of a match (https://github.com/zeveck/eldritch-clayhem/issues/5)
+   - #6: Madness should trouble the stronger CPUs, even the boss (https://github.com/zeveck/eldritch-clayhem/issues/6)
 
 ## Settings
 
