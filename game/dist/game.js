@@ -5571,31 +5571,31 @@ const STRIKERS = {
 // Per god: style line, difficulty (1–5 stars), voice line id, specials by
 // clip (special1..3, in the design's table order), Madness and Horror names.
 const META = {
-  cthulhu: { style: 'Big grappler: slow walk, huge reach, wings for a short hover', stars: 3, voice: 'cthulhu', color: '#7fdcaa',
-    specials: [['Tidal Grasp', 'Command grab: face tentacles drag the foe in. Can\'t be broken.'], ["R'lyeh Rising", 'A green-stone monolith erupts. Anti-air.'], ['Dream-Sending', 'A slow, floating psychic ripple.']],
+  cthulhu: { style: 'Slow and huge: long reach and crushing grabs', stars: 3, voice: 'cthulhu', color: '#7fdcaa',
+    specials: [['Tidal Grasp', 'Face tentacles grab the foe and drag it in. Can\'t be broken.'], ["R'lyeh Rising", 'A green-stone monolith erupts. Hits foes out of the air.'], ['Dream-Sending', 'A slow, floating psychic ripple.']],
     madness: ['Call of the Deep', 180], horror: 'The Stars Are Right' },
-  dagon: { style: 'Rushdown brawler with a swim-dash', stars: 2, voice: 'dagon', color: '#8fb0d8',
+  dagon: { style: 'A brawler who surges in and keeps swinging', stars: 2, voice: 'dagon', color: '#8fb0d8',
     specials: [['Innsmouth Surge', 'Rides a clay wave forward into a punch.'], ['Esoteric Order', 'Three Deep One heads pop up from puddles. A trap.'], ['Shoal Slap', 'A flurry of fish projectiles.']],
     madness: ['The Innsmouth Look', 90], horror: "Y'ha-nthlei" },
-  shub: { style: 'Zoner: minions and set-play', stars: 4, voice: 'shub-niggurath', color: '#b48ad8',
+  shub: { style: 'Keeps foes away with her monstrous young', stars: 4, voice: 'shub-niggurath', color: '#b48ad8',
     specials: [['Dark Young', 'A hooved tree-minion stomps forward.'], ['Thousand Young', 'Goat kids bounce across the floor.'], ['Root of the Wood', 'Roots erupt under the foe at range.']],
     madness: ['Iä! Iä!', 180], horror: 'The Goat with a Thousand Young' },
-  shoggoth: { style: 'Fast rushdown, morphing mix-ups', stars: 2, voice: 'shoggoth', color: '#6fd0c0',
-    specials: [['Tekeli-li Rush', 'A rolling blob charge.'], ['Eye Bloom', 'Sprouts clay eyes that absorb one hit.'], ['Protoplasm Spike', 'A pseudopod spike. Anti-air.']],
+  shoggoth: { style: 'Fast and relentless: keeps foes guessing', stars: 2, voice: 'shoggoth', color: '#6fd0c0',
+    specials: [['Tekeli-li Rush', 'A rolling blob charge.'], ['Eye Bloom', 'Sprouts clay eyes that absorb one hit.'], ['Protoplasm Spike', 'A pseudopod spike. Hits foes out of the air.']],
     madness: ['Tekeli-li!', 90], horror: 'At the Mountains of Madness' },
-  migo: { style: 'Aerial gadgets and an air dash', stars: 4, voice: 'mi-go', color: '#f0a0a0',
+  migo: { style: 'Darts through the air with strange gadgets', stars: 4, voice: 'mi-go', color: '#f0a0a0',
     specials: [['Brain Cylinder', 'A lobbed canister that bounces twice.'], ['Wing-Glide', 'In the air: a diagonal diving strike.'], ['Spore Cloud', 'A lingering cloud that slows.']],
     madness: ['Whispers in Darkness', 270], horror: 'The Journey to Yuggoth' },
-  elderthing: { style: 'Technical and defensive, fan wings', stars: 3, voice: 'elder-thing', color: '#b9a0f0',
+  elderthing: { style: 'Patient and defensive: wings push foes back', stars: 3, voice: 'elder-thing', color: '#b9a0f0',
     specials: [['Star-Head Flare', 'A five-pointed burst projectile.'], ['Fan Gust', 'A wind push: no damage, big pushback.'], ['Shoggoth Whistle', 'A mini shoggoth slides in from behind for one hit.']],
     madness: ['The Nameless City', 90], horror: 'Frozen Aeons' },
-  nyarlathotep: { style: 'Trickster: teleports and mirror images', stars: 5, voice: 'nyarlathotep', color: '#e8c050',
+  nyarlathotep: { style: 'A trickster: vanishes and turns blows back', stars: 5, voice: 'nyarlathotep', color: '#e8c050',
     specials: [["Black Pharaoh's Step", 'Teleport: Light behind, Medium in front, Heavy above.'], ['Thousand Masks', 'A parry stance that answers with a mask strike.'], ['Shining Trapezohedron', 'A projectile that inverts the colours.']],
     madness: ['The Crawling Chaos', 90], horror: 'The Haunter of the Dark' },
-  king: { style: 'Long range, elegant cloth whips', stars: 3, voice: 'king-in-yellow', color: '#f0d060',
+  king: { style: 'Strikes from afar with whips of tattered cloth', stars: 3, voice: 'king-in-yellow', color: '#f0d060',
     specials: [['Tattered Mantle', 'A long cloth lash.'], ['The Yellow Sign', 'A glowing sigil trap on the floor.'], ['Mist of Hali', 'A mist that slows the foe.']],
     madness: ['Have You Seen the Yellow Sign?', 180], horror: 'Carcosa' },
-  yogsothoth: { style: 'Floating keep-away with time tricks', stars: 5, voice: 'yog-sothoth', color: '#f0b8d8',
+  yogsothoth: { style: 'Floats out of reach and toys with time', stars: 5, voice: 'yog-sothoth', color: '#f0b8d8',
     specials: [['All-in-One', 'Iridescent spheres orbit, then fire.'], ['The Gate', 'Steps into one portal and out of another.'], ['The Key', 'On hit, rewinds the foe\'s position by one second.']],
     madness: ['Beyond the Gate', 90], horror: 'Through the Gate' },
 };
@@ -5628,7 +5628,7 @@ function moveWords(god, m) {
     if (m.guard === 'low') tags.push(m.knockdown || inp.btn === 'H' ? 'low sweep' : 'low');
     if (m.guard === 'overhead' && !/overhead/.test(d)) tags.push('overhead');
     if (m.knockdown) tags.push('knockdown');
-    if (m.launch && !m.knockdown) tags.push('launcher');
+    if (m.launch && !m.knockdown) tags.push('throws the foe into the air');
     if (tags.length) d += ` (${[...new Set(tags)].join(', ')})`;
     return { name: `${st} ${BTN[inp.btn]}`, desc: d.charAt(0).toUpperCase() + d.slice(1) };
   }
@@ -9895,7 +9895,7 @@ function howtoScreen(app, o = {}) {
       let y = 200;
       line([{ dir: [0, 1] }, { dir: [1, 1] }, { dir: [1, 0] }, '+ a button: quarter forward.'], 430, y); y += 50;
       line([{ dir: [0, 1] }, { dir: [-1, 1] }, { dir: [-1, 0] }, '+ a button: quarter back.'], 430, y); y += 50;
-      line([{ dir: [1, 0] }, { dir: [0, 1] }, { dir: [1, 1] }, '+ a button: dragon punch (anti-air).'], 430, y); y += 50;
+      line([{ dir: [1, 0] }, { dir: [0, 1] }, { dir: [1, 1] }, '+ a button: dragon punch, good against jumps.'], 430, y); y += 50;
       para(ctx, 'Every god has three specials: see each one\'s Move List (pause, or hold Snap Out on the select screen). Any normal cancels into a special.', 430, y + 22, 780, { font: FONT(22, 500), lh: 30 }); y += 110;
       para(ctx, 'The Dread meter under your health fills as you hit, get hit, block and walk forward. It carries over between rounds.', 430, y, 780, { font: FONT(22, 500), color: PAL.dim, lh: 30 });
     },

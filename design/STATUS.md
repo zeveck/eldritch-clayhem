@@ -6,6 +6,7 @@
 2. (mid-run note) `When you pause you should be able to see the moves of the current players. There should probably be a training mode where you can practice your moves against a dummy opponent. When you play the computer in story mode of 1 v CPU the computer should fight well but with a reasonable/typically difficulty ramp as you progress through a story / 1vCPU run.`
 3. (2026-12-20) `/gamegen --fix #1 #2 #3 #4 #5 #6 #7 --no-confirm --plans none`, the owner's own issues:
    - #2: Describe the Horror in words, not "350 damage" (https://github.com/zeveck/eldritch-clayhem/issues/2). Snap Out's "20% of your health" stays: it's a price the player weighs up.
+   - #7: Say how each god plays in plain words, not fighting-game jargon (https://github.com/zeveck/eldritch-clayhem/issues/7). The design's own style notes keep their terms; the text players see is `style` in `game/src/data/gods.js`.
 
 ## Settings
 

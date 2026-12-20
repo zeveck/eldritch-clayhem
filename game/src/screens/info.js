@@ -82,7 +82,7 @@ export function howtoScreen(app, o = {}) {
       let y = 200;
       line([{ dir: [0, 1] }, { dir: [1, 1] }, { dir: [1, 0] }, '+ a button: quarter forward.'], 430, y); y += 50;
       line([{ dir: [0, 1] }, { dir: [-1, 1] }, { dir: [-1, 0] }, '+ a button: quarter back.'], 430, y); y += 50;
-      line([{ dir: [1, 0] }, { dir: [0, 1] }, { dir: [1, 1] }, '+ a button: dragon punch (anti-air).'], 430, y); y += 50;
+      line([{ dir: [1, 0] }, { dir: [0, 1] }, { dir: [1, 1] }, '+ a button: dragon punch, good against jumps.'], 430, y); y += 50;
       para(ctx, 'Every god has three specials: see each one\'s Move List (pause, or hold Snap Out on the select screen). Any normal cancels into a special.', 430, y + 22, 780, { font: FONT(22, 500), lh: 30 }); y += 110;
       para(ctx, 'The Dread meter under your health fills as you hit, get hit, block and walk forward. It carries over between rounds.', 430, y, 780, { font: FONT(22, 500), color: PAL.dim, lh: 30 });
     },
