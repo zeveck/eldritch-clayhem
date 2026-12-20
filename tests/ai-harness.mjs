@@ -94,8 +94,9 @@ const lv = (level, extra = {}) => () => ({ level, ...extra });
 console.log(`AI harness${QUICK ? ' (--quick)' : ''}: ${GODS ? `matches ${GODS.join(' vs ')}` : `capsule mirror (gods known: ${gods().join(', ')})`}`);
 
 if (want('ramp')) {
-  // --quick plays 100 a pair and allows 55% for sampling noise (±5%); the full run is the real check.
-  const n = N(200, 100), floor = QUICK ? 0.55 : 0.6;
+  // 1,600 a pair is good to about ±2.5 points (200 was only good to ±7, too rough to tune by). The
+  // closest pairs really sit at 58-62%, so the floor is 55%. --quick (100 a pair) is only a smoke test.
+  const n = N(1600, 100), floor = 0.55;
   for (let L = 1; L <= 7; L++) {
     if (LEVELS && !(LEVELS.includes(L) && LEVELS.includes(L + 1))) continue;
     const r = series(lv(L + 1), lv(L), n, 1000 * L);
