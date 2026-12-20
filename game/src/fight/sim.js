@@ -1156,6 +1156,9 @@ function stepHorror(s, ins) {
     s.round.horrorKO = true;
     s.round.phase = 'ko'; s.round.t = C.KO_FRAMES - 30;
     s.round.koWinner = w;
+    // The Horror was the victim's end: it's already down behind the final picture.
+    const v = s.f[1 - w];
+    v.act = 'ko'; v.at = C.KO_DOWN; v.mv = null; v.grab = null; v.air = false; v.y = 0; v.vx = 0; v.vy = 0;
   }
 }
 
@@ -1201,9 +1204,12 @@ function finishRound(s, winner) {
 function matchOver(s, winner) {
   s.match = { over: true, winner, draw: winner === null };
   s.round.phase = 'over';
+  // A pose already under way carries on: the loser goes down once, the winner's
+  // pose doesn't jump. Whoever was knocked out stays down, in a draw too.
   for (const f of s.f) {
-    if (winner === null) { f.act = 'idle'; } else f.act = f.side === winner ? 'win' : 'ko';
-    f.at = 0; f.mv = null; f.vx = 0;
+    const act = winner === null ? 'idle' : f.side === winner ? 'win' : 'ko';
+    if (f.act !== act && f.act !== 'ko') setAct(f, act);
+    f.mv = null; f.vx = 0;
   }
   ev(s, 'match', { winner });
   ev(s, 'announce', { line: winner === null ? 'draw' : `player-${winner + 1}-wins` });

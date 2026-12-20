@@ -48,7 +48,7 @@ function createLoop({ update, render }) {
 
 // ── src/fight/consts.js ──
 __defs.set("src/fight/consts.js", (__exports) => {
-Object.defineProperties(__exports, { "FP": { get: () => FP, enumerable: true }, "FPS": { get: () => FPS, enumerable: true }, "WALL": { get: () => WALL, enumerable: true }, "MAX_SEP": { get: () => MAX_SEP, enumerable: true }, "STAGE_HALF": { get: () => STAGE_HALF, enumerable: true }, "FLOOR_Y": { get: () => FLOOR_Y, enumerable: true }, "SCREEN_W": { get: () => SCREEN_W, enumerable: true }, "SCREEN_H": { get: () => SCREEN_H, enumerable: true }, "ZOOM_MIN": { get: () => ZOOM_MIN, enumerable: true }, "ZOOM_MAX": { get: () => ZOOM_MAX, enumerable: true }, "B": { get: () => B, enumerable: true }, "DIR_BITS": { get: () => DIR_BITS, enumerable: true }, "BTN_BITS": { get: () => BTN_BITS, enumerable: true }, "ATTACK_BITS": { get: () => ATTACK_BITS, enumerable: true }, "BTN": { get: () => BTN, enumerable: true }, "BUF_NONE": { get: () => BUF_NONE, enumerable: true }, "BUFFER": { get: () => BUFFER, enumerable: true }, "CHORD": { get: () => CHORD, enumerable: true }, "MOTION_WINDOW": { get: () => MOTION_WINDOW, enumerable: true }, "HIST": { get: () => HIST, enumerable: true }, "DASH_WINDOW": { get: () => DASH_WINDOW, enumerable: true }, "HP": { get: () => HP, enumerable: true }, "PARRY_STOP": { get: () => PARRY_STOP, enumerable: true }, "BOSS_HP": { get: () => BOSS_HP, enumerable: true }, "DREAD_MAX": { get: () => DREAD_MAX, enumerable: true }, "DREAD_MAD": { get: () => DREAD_MAD, enumerable: true }, "DREAD_HORROR": { get: () => DREAD_HORROR, enumerable: true }, "DREAD_HIT": { get: () => DREAD_HIT, enumerable: true }, "DREAD_BLOCK": { get: () => DREAD_BLOCK, enumerable: true }, "HITSTOP": { get: () => HITSTOP, enumerable: true }, "COUNTER_STUN": { get: () => COUNTER_STUN, enumerable: true }, "SCALING": { get: () => SCALING, enumerable: true }, "MADNESS_FRAMES": { get: () => MADNESS_FRAMES, enumerable: true }, "MADNESS_WARN": { get: () => MADNESS_WARN, enumerable: true }, "SNAP_FRAMES": { get: () => SNAP_FRAMES, enumerable: true }, "HORROR_FREEZE": { get: () => HORROR_FREEZE, enumerable: true }, "MADNESS_FREEZE": { get: () => MADNESS_FREEZE, enumerable: true }, "HORROR_DAMAGE": { get: () => HORROR_DAMAGE, enumerable: true }, "HORROR_FINISH": { get: () => HORROR_FINISH, enumerable: true }, "HORROR_CINE": { get: () => HORROR_CINE, enumerable: true }, "THROW_BREAK": { get: () => THROW_BREAK, enumerable: true }, "KO_FRAMES": { get: () => KO_FRAMES, enumerable: true }, "ROUND_INTRO": { get: () => ROUND_INTRO, enumerable: true }, "ROUND_END": { get: () => ROUND_END, enumerable: true }, "SUDDEN_DEATH_SECONDS": { get: () => SUDDEN_DEATH_SECONDS, enumerable: true }, "GRAVITY": { get: () => GRAVITY, enumerable: true }, "JUMP_SQUAT": { get: () => JUMP_SQUAT, enumerable: true }, "LAND_FRAMES": { get: () => LAND_FRAMES, enumerable: true }, "KD_LIE": { get: () => KD_LIE, enumerable: true }, "GETUP": { get: () => GETUP, enumerable: true }, "JUGGLE_MAX": { get: () => JUGGLE_MAX, enumerable: true }, "HIST_FRAMES": { get: () => HIST_FRAMES, enumerable: true } });
+Object.defineProperties(__exports, { "FP": { get: () => FP, enumerable: true }, "FPS": { get: () => FPS, enumerable: true }, "WALL": { get: () => WALL, enumerable: true }, "MAX_SEP": { get: () => MAX_SEP, enumerable: true }, "STAGE_HALF": { get: () => STAGE_HALF, enumerable: true }, "FLOOR_Y": { get: () => FLOOR_Y, enumerable: true }, "SCREEN_W": { get: () => SCREEN_W, enumerable: true }, "SCREEN_H": { get: () => SCREEN_H, enumerable: true }, "ZOOM_MIN": { get: () => ZOOM_MIN, enumerable: true }, "ZOOM_MAX": { get: () => ZOOM_MAX, enumerable: true }, "B": { get: () => B, enumerable: true }, "DIR_BITS": { get: () => DIR_BITS, enumerable: true }, "BTN_BITS": { get: () => BTN_BITS, enumerable: true }, "ATTACK_BITS": { get: () => ATTACK_BITS, enumerable: true }, "BTN": { get: () => BTN, enumerable: true }, "BUF_NONE": { get: () => BUF_NONE, enumerable: true }, "BUFFER": { get: () => BUFFER, enumerable: true }, "CHORD": { get: () => CHORD, enumerable: true }, "MOTION_WINDOW": { get: () => MOTION_WINDOW, enumerable: true }, "HIST": { get: () => HIST, enumerable: true }, "DASH_WINDOW": { get: () => DASH_WINDOW, enumerable: true }, "HP": { get: () => HP, enumerable: true }, "PARRY_STOP": { get: () => PARRY_STOP, enumerable: true }, "BOSS_HP": { get: () => BOSS_HP, enumerable: true }, "DREAD_MAX": { get: () => DREAD_MAX, enumerable: true }, "DREAD_MAD": { get: () => DREAD_MAD, enumerable: true }, "DREAD_HORROR": { get: () => DREAD_HORROR, enumerable: true }, "DREAD_HIT": { get: () => DREAD_HIT, enumerable: true }, "DREAD_BLOCK": { get: () => DREAD_BLOCK, enumerable: true }, "HITSTOP": { get: () => HITSTOP, enumerable: true }, "COUNTER_STUN": { get: () => COUNTER_STUN, enumerable: true }, "SCALING": { get: () => SCALING, enumerable: true }, "MADNESS_FRAMES": { get: () => MADNESS_FRAMES, enumerable: true }, "MADNESS_WARN": { get: () => MADNESS_WARN, enumerable: true }, "SNAP_FRAMES": { get: () => SNAP_FRAMES, enumerable: true }, "HORROR_FREEZE": { get: () => HORROR_FREEZE, enumerable: true }, "MADNESS_FREEZE": { get: () => MADNESS_FREEZE, enumerable: true }, "HORROR_DAMAGE": { get: () => HORROR_DAMAGE, enumerable: true }, "HORROR_FINISH": { get: () => HORROR_FINISH, enumerable: true }, "HORROR_CINE": { get: () => HORROR_CINE, enumerable: true }, "THROW_BREAK": { get: () => THROW_BREAK, enumerable: true }, "KO_FRAMES": { get: () => KO_FRAMES, enumerable: true }, "KO_DOWN": { get: () => KO_DOWN, enumerable: true }, "ROUND_INTRO": { get: () => ROUND_INTRO, enumerable: true }, "ROUND_END": { get: () => ROUND_END, enumerable: true }, "SUDDEN_DEATH_SECONDS": { get: () => SUDDEN_DEATH_SECONDS, enumerable: true }, "GRAVITY": { get: () => GRAVITY, enumerable: true }, "JUMP_SQUAT": { get: () => JUMP_SQUAT, enumerable: true }, "LAND_FRAMES": { get: () => LAND_FRAMES, enumerable: true }, "KD_LIE": { get: () => KD_LIE, enumerable: true }, "GETUP": { get: () => GETUP, enumerable: true }, "JUGGLE_MAX": { get: () => JUGGLE_MAX, enumerable: true }, "HIST_FRAMES": { get: () => HIST_FRAMES, enumerable: true } });
 // fight/consts.js: shared constants of the fight simulation.
 // Units: positions and velocities are integers in 1/256 px (FP). World x is
 // 0 at the stage centre; y is height above the floor (up is positive). The
@@ -108,6 +108,7 @@ const HORROR_FINISH = 360;
 const HORROR_CINE = 90;
 const THROW_BREAK = 10;
 const KO_FRAMES = 180;          // KO sequence (first 60 in slow motion)
+const KO_DOWN = 120;           // a KO'd fighter's act frame by which it lies still
 const ROUND_INTRO = 90;         // "Round n ... Fight!"
 const ROUND_END = 120;          // after a time-out / draw, before the next round
 const SUDDEN_DEATH_SECONDS = 30;
@@ -4738,6 +4739,9 @@ function stepHorror(s, ins) {
     s.round.horrorKO = true;
     s.round.phase = 'ko'; s.round.t = C.KO_FRAMES - 30;
     s.round.koWinner = w;
+    // The Horror was the victim's end: it's already down behind the final picture.
+    const v = s.f[1 - w];
+    v.act = 'ko'; v.at = C.KO_DOWN; v.mv = null; v.grab = null; v.air = false; v.y = 0; v.vx = 0; v.vy = 0;
   }
 }
 
@@ -4783,9 +4787,12 @@ function finishRound(s, winner) {
 function matchOver(s, winner) {
   s.match = { over: true, winner, draw: winner === null };
   s.round.phase = 'over';
+  // A pose already under way carries on: the loser goes down once, the winner's
+  // pose doesn't jump. Whoever was knocked out stays down, in a draw too.
   for (const f of s.f) {
-    if (winner === null) { f.act = 'idle'; } else f.act = f.side === winner ? 'win' : 'ko';
-    f.at = 0; f.mv = null; f.vx = 0;
+    const act = winner === null ? 'idle' : f.side === winner ? 'win' : 'ko';
+    if (f.act !== act && f.act !== 'ko') setAct(f, act);
+    f.mv = null; f.vx = 0;
   }
   ev(s, 'match', { winner });
   ev(s, 'announce', { line: winner === null ? 'draw' : `player-${winner + 1}-wins` });

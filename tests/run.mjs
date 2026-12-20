@@ -1077,6 +1077,68 @@ test('11b. a rolling rush (recoil) stops on contact and goes to recovery', () =>
   ok(endT !== null, 'recovered');
 });
 
+// ── 13. the end of a match ──
+// Play on to the results screen (150 frames past the end), watching both
+// fighters: a 'ko' or 'win' that has started never starts again, jumps or
+// stops, and a fighter that's down stays down.
+function watchEnd(s, frames = 900) {
+  const starts = [{ ko: 0, win: 0 }, { ko: 0, win: 0 }];
+  let prev = s.f.map(() => ({ act: '', at: 0 })), over = 0;
+  for (let i = 0; i < frames && over < 150; i++) {
+    step(s);
+    s.f.forEach((f, k) => {
+      const p = prev[k];
+      if (f.act in starts[k] && f.act !== p.act) starts[k][f.act]++;
+      if (f.act === p.act && f.act in starts[k]) ok(f.at === p.at || f.at === p.at + 1 || f.at === C.KO_DOWN, `fighter ${k}: ${f.act} went from frame ${p.at} to ${f.at} (${s.round.phase})`);
+      if (p.act === 'ko') eq(f.act, 'ko', `fighter ${k} stays down (${s.round.phase})`);
+    });
+    prev = s.f.map((f) => ({ act: f.act, at: f.at }));
+    if (s.match.over) over++;
+  }
+  eq(over, 150, 'the match ended');
+  return starts;
+}
+const lastRound = (opts = {}) => { const s = ready({ rounds: 3, ...opts }); s.round.wins[0] = 1; return s; };
+test('13a. the loser goes down once at the end of a match, and the winner\'s pose carries on (KO, on the ground and in the air)', () => {
+  for (const air of [false, true]) {
+    const s = lastRound();
+    if (air) { s.f[1].y = 160 * FP; s.f[1].vy = 4 * FP; s.f[1].air = true; s.f[1].act = 'jump'; }
+    forceFinish(s, 0);
+    const n = watchEnd(s);
+    eq(n[1].ko, 1, 'one loss animation'); eq(n[0].win, 1, 'one victory pose'); eq(s.match.winner, 0, 'winner');
+    ok(!s.f[1].air && s.f[1].y === 0, 'landed');
+  }
+});
+test('13b. a match won by a Horror: the loser is already down when the final picture goes, and never gets up', () => {
+  const s = lastRound(); s.f[1].hp = 100;
+  forceHorror(s, 0);
+  ok(s.horror, 'finisher');
+  while (s.horror) step(s);
+  eq(s.f[1].act, 'ko', 'down'); ok(s.f[1].at >= C.KO_DOWN && s.f[1].y === 0 && !s.f[1].air, 'lying still on the floor');
+  const n = watchEnd(s);
+  eq(n[0].win, 1, 'one victory pose'); ok(s.f[1].at >= C.KO_DOWN, 'still down');
+});
+test('13c. a match lost on time: the loser\'s first (and only) loss animation plays after the call, the winner\'s pose runs on', () => {
+  const s = lastRound({ timer: 60 }); s.f[1].hp = 500; s.round.timer = 5;
+  const n = watchEnd(s);
+  eq(n[1].ko, 1, 'one loss animation'); eq(n[0].win, 1, 'one victory pose');
+  ok(s.f[1].at >= 149 && s.f[1].at <= 151, `it started at the end of the match (frame ${s.f[1].at})`);
+});
+test('13d. a deciding round that\'s a draw: both stay down after a double KO, both stand after a time-out', () => {
+  let s = ready({ rounds: 1, mode: 'versus' }); s.round.sudden = true;
+  forceFinish(s, null);
+  let n = watchEnd(s);
+  ok(s.match.draw, 'draw'); eq(n[0].ko + n[1].ko, 2, 'each down once');
+  s = ready({ rounds: 1, mode: 'versus', timer: 60 }); s.round.sudden = true; s.round.timer = 5;
+  watchEnd(s);
+  ok(s.match.draw && s.f.every((f) => f.act === 'idle'), 'both stand');
+  // Story: a double KO in sudden death goes to the CPU, which stays down too.
+  s = ready({ rounds: 1, mode: 'story', ai: [null, { level: 1 }] }); s.round.sudden = true;
+  forceFinish(s, null);
+  n = watchEnd(s);
+  eq(s.match.winner, 1, 'the CPU takes it'); eq(n[1].win, 0, 'no pose from the floor');
+});
+
 // ── 7. forbidden APIs under fight/** ──
 test('12a. "Round 1" is announced: the creation events reach the first frame (and only it); rounds 2+ still announce', () => {
   for (const skip of [false, true]) {

@@ -154,7 +154,7 @@ Silhouettes must differ in shape first, colour second. The risky pairs are Cthul
   - Two Horrors that hit on the same frame: both deal 350. If both are lethal, it's a double KO (a draw round, no finisher).
   - Skipping: after a finisher has been seen once (saved), **only the winner** may skip it (any button); against the CPU, the human may skip.
 - **Tuning targets** (checked by the AI harness): at CPU levels 5–8, Dread first reaches 50 after 30–40 s of a match; a Horror lands about once per match (0.5–1.5). Balance pass result: 30.5 s and 0.58 Horrors per match.
-- **KO: "SANITY LOST"**: slow motion; the loser melts (code: stepped squash on twos down to a puddle prop tinted in the loser's main colour, with a dizzy spiral).
+- **KO: "SANITY LOST"**: slow motion; the loser melts (code: stepped squash on twos down to a puddle prop tinted in the loser's main colour, with a dizzy spiral). It goes down once and stays down to the results screen, and the winner's pose runs on; after a Horror the loser is already down, and after a double KO both stay down, even when the match ends in a draw.
 
 ## Modes and structure
 

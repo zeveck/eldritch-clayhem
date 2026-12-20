@@ -9,6 +9,7 @@
    - #7: Say how each god plays in plain words, not fighting-game jargon (https://github.com/zeveck/eldritch-clayhem/issues/7). The design's own style notes keep their terms; the text players see is `style` in `game/src/data/gods.js`.
    - #3: Opening: "The race is on." is split across two lines (https://github.com/zeveck/eldritch-clayhem/issues/3)
    - #1: Show only the controls for the device in use, not keyboard and controller together (https://github.com/zeveck/eldritch-clayhem/issues/1)
+   - #5: The loss animation plays twice at the end of a match (https://github.com/zeveck/eldritch-clayhem/issues/5)
 
 ## Settings
 
