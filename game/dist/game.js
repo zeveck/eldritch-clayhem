@@ -5254,7 +5254,7 @@ const __default = {
   prologue: [
     { text: "In the dead hours between one aeon and the next, the stars creep back into their ancient places. At Miskatonic University the astronomers have stopped sleeping, because their star charts have started drawing themselves.", narration: 'assets/audio/voice/narr-prologue-1.mp3', art: 'assets/story/story-prologue-1.jpg' },
     { text: "Far beneath the Pacific, the black stone of R'lyeh shrugs off the sea. Doors that are not quite doors swing open at angles that are not quite angles, and something vast and green yawns.", narration: 'assets/audio/voice/narr-prologue-2.mp3', art: 'assets/story/story-prologue-2.jpg' },
-    { text: "Across the void, every Great Old One hears it at once: the Gate stands ajar. Whoever reaches Yog-Sothoth first may step through and remake the cosmos to taste. Clay limbs creak. The race is on.", narration: 'assets/audio/voice/narr-prologue-3.mp3', art: 'assets/story/story-prologue-3.jpg' },
+    { text: "Across the void, every Great Old One hears it at once: the Gate stands ajar. Whoever reaches Yog-Sothoth first may step through and remake the cosmos to taste.\nClay limbs creak. The race is on.", narration: 'assets/audio/voice/narr-prologue-3.mp3', art: 'assets/story/story-prologue-3.jpg' },
   ],
   gods: {
     cthulhu: {
@@ -8489,10 +8489,15 @@ function text(ctx, s, x, y, { font = FONT(24), color = PAL.bone, align = 'left',
   ctx.fillStyle = color; ctx.fillText(s, x, y);
   ctx.textBaseline = 'alphabetic'; ctx.textAlign = 'left';
 }
-// Word-wrap into lines no wider than w (balanced: avoids a lone last word).
+// Word-wrap into lines no wider than w. A newline in the text always breaks.
+// A very short last line (one word, or under a fifth of the width, like "is on.")
+// takes words from the line above until it's a fair length; never adds a line.
 function wrap(ctx, s, w, font) {
   if (font) ctx.font = font;
-  const words = String(s).split(/\s+/);
+  return String(s).split('\n').flatMap((p) => wrapPart(ctx, p, w));
+}
+function wrapPart(ctx, s, w) {
+  const words = s.split(/\s+/);
   const lines = [];
   let cur = '';
   for (const wd of words) {
@@ -8500,14 +8505,12 @@ function wrap(ctx, s, w, font) {
     if (ctx.measureText(t).width > w && cur) { lines.push(cur); cur = wd; } else cur = t;
   }
   if (cur) lines.push(cur);
-  // balance: if the last line is a single word, pull one word down
-  if (lines.length > 1 && !/\s/.test(lines[lines.length - 1])) {
-    const prev = lines[lines.length - 2].split(' ');
-    if (prev.length > 2) {
-      const moved = prev.pop();
-      const cand = moved + ' ' + lines[lines.length - 1];
-      if (ctx.measureText(cand).width <= w) { lines[lines.length - 2] = prev.join(' '); lines[lines.length - 1] = cand; }
-    }
+  const n = lines.length;
+  while (n > 1 && (!/\s/.test(lines[n - 1]) || ctx.measureText(lines[n - 1]).width < w * 0.2)) {
+    const prev = lines[n - 2].split(' ');
+    const cand = prev.pop() + ' ' + lines[n - 1];
+    if (prev.length < 2 || ctx.measureText(cand).width > w) break;
+    lines[n - 2] = prev.join(' '); lines[n - 1] = cand;
   }
   return lines;
 }

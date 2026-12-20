@@ -7,7 +7,7 @@ export default {
   prologue: [
     { text: "In the dead hours between one aeon and the next, the stars creep back into their ancient places. At Miskatonic University the astronomers have stopped sleeping, because their star charts have started drawing themselves.", narration: 'assets/audio/voice/narr-prologue-1.mp3', art: 'assets/story/story-prologue-1.jpg' },
     { text: "Far beneath the Pacific, the black stone of R'lyeh shrugs off the sea. Doors that are not quite doors swing open at angles that are not quite angles, and something vast and green yawns.", narration: 'assets/audio/voice/narr-prologue-2.mp3', art: 'assets/story/story-prologue-2.jpg' },
-    { text: "Across the void, every Great Old One hears it at once: the Gate stands ajar. Whoever reaches Yog-Sothoth first may step through and remake the cosmos to taste. Clay limbs creak. The race is on.", narration: 'assets/audio/voice/narr-prologue-3.mp3', art: 'assets/story/story-prologue-3.jpg' },
+    { text: "Across the void, every Great Old One hears it at once: the Gate stands ajar. Whoever reaches Yog-Sothoth first may step through and remake the cosmos to taste.\nClay limbs creak. The race is on.", narration: 'assets/audio/voice/narr-prologue-3.mp3', art: 'assets/story/story-prologue-3.jpg' },
   ],
   gods: {
     cthulhu: {

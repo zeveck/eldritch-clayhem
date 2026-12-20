@@ -7,6 +7,7 @@
 3. (2026-12-20) `/gamegen --fix #1 #2 #3 #4 #5 #6 #7 --no-confirm --plans none`, the owner's own issues:
    - #2: Describe the Horror in words, not "350 damage" (https://github.com/zeveck/eldritch-clayhem/issues/2). Snap Out's "20% of your health" stays: it's a price the player weighs up.
    - #7: Say how each god plays in plain words, not fighting-game jargon (https://github.com/zeveck/eldritch-clayhem/issues/7). The design's own style notes keep their terms; the text players see is `style` in `game/src/data/gods.js`.
+   - #3: Opening: "The race is on." is split across two lines (https://github.com/zeveck/eldritch-clayhem/issues/3)
 
 ## Settings
 
