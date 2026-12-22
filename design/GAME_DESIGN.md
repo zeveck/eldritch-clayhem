@@ -446,6 +446,75 @@ Render each at `--size` = on-screen height × 1.2, rounded, at least 96 and at m
   - Play: `press(player, bits, frames)` injects **device bits** (screen-space, before Madness rotation, as a real device would), `replay(log)`, `step(n)`, `hash()`.
 - **Install:** manifest + gamegen's `sw.js` (versioned; updates download only what changed). After the first load it caches **every** file in the background (≈ 60 MB: all fighters, stages and audio), so every fighter works offline once that finishes.
 
+## Online play
+
+Two players, each on their own computer, one live match at a time, by five-letter room code or link. Rollback netcode (gamegen's `netplay.js`), and a Cloudflare Worker with one Durable Object per room that relays presses and referees; both are copied unchanged. Local modes stay exactly as they are. No queue for strangers, no chat, no names: the players are "You" and "Friend".
+
+### The shape of a match
+
+The server says nothing to one player about the other until a match starts. So **the match starts the moment the friend arrives, and picking is its first phase.** Both sides send `np.ready()` (no pick) as soon as they're in the room. From then on everything about the other player travels as presses, and both sides see it. `rules.js` holds the phases in its state:
+
+1. **`pick`**: each player chooses a god and colour and locks it. Both see the other's choice and lock live. Ends when both are locked. A player who hasn't locked after 90 s is locked on what they have highlighted, with the last 10 s counted down.
+2. **`load`**: the VS screen. Each side sends "loaded" when both gods, the stage and the sounds are in. Ends when both have, or after 15 s.
+3. **`fight`**: the local Versus match, stepped by the same sim: best of 3, 99 s, every rule, Madness, Snap Out and Horror included. Rounds and timer are fixed, not taken from either player's settings.
+4. **`winner`** answers when `match.over` is set, after the KO or finishing sequence, so the server never cuts a Horror short.
+
+- **Leaving on purpose** is a press too (below): the match ends at once and the other side is told "Your friend left", with no 30-second wait. The leaver's page keeps ticking until the server's `end` (at most 1 s), then calls `np.leave()`.
+- **All nine gods are open to both players online,** whatever either has unlocked, so a friend arriving by link starts even. Story unlocks don't change, and seeing a god here doesn't unlock it.
+- **The stage** comes from the match seed; a rematch brings a new one.
+- **Sides:** the room's maker is on the left. Mirror matches are fine; if god and colour are both the same, the right side is shown in the other colour, and its VS card says so.
+- **Bots:** gamegen's bots pick `'a'` and `'b'`. `checkPick` allows `null`, `'a'` and `'b'`; the letters stand for Cthulhu and the Shoggoth and start straight in `fight`. `testPicks` is `['a', 'b']`.
+
+### What goes on the wire (one number, 0 to 255, per player per frame)
+
+- **0 is always "nothing pressed".** netplay uses it for its delay frames and first guess.
+- **In `pick`:** 1–72 = god (9) × colour (2) × locked (2) × has seen that god's Horror finish (2). The state keeps the last one sent; 0 changes nothing. Unlocking is allowed until both are locked.
+- **In `load`:** 252 = loaded.
+- **In `fight`:** 9 directions (opposites cancel, as `toNumpad` does) × 28 button sets = 252 values, 0–251, ordered so 0 is neutral. The 28: the 16 combinations of Light, Medium, Heavy, Eldritch; Throw, Madness, Snap Out, Dash alone; Dash with each of those other seven; one spare, read as nothing.
+- **Leaving, in any phase:** 253 and 254 alternating for 8 frames. Random presses don't make that by accident. Otherwise 252–255 read as nothing pressed.
+- **What doesn't fit:** with two or more attacks held, Dash is dropped; otherwise the newest press is kept. Any dropped button stays dropped until it is physically released, so nothing ever looks like a second press. Quick taps are cleared only when `np.tick()` returned true.
+
+### Where the rules live
+
+- `game/src/fight/` (sim, inputs, AI, consts, rng, roster, `moves/`, `data/`) moves to `game/rules/`; `game/rules.js` wraps it. The Horror timelines are drawing and stay in `game/src/fight/horror/`. Local modes import the same files. Also changed with the move: `tools/repack.py`, `tools/boxes.html`, the imports in `tests/`, and test 7, which must walk `game/rules/`.
+- **`obs`** (the CPU's memory, 11 KB of the 14.6 KB state) is recorded only when a side has a CPU. This is needed: with it, a rejoin takes 2.7 s and 470 MB; without, 0.5 s.
+- **Events:** `rules.step` returns the sim's events, each with `f` (the frame argument), and empties `state.ev`.
+- **The version check must see every rule.** netplay fingerprints only the first 120 frames. `init` puts `rulesId` in the state: a hash of `game/rules.js` and every file in `game/rules/` except `version.js`, where `tools/rules-id.mjs` writes it. A test fails when it's stale, like the bundle.
+
+### Drawing it
+
+- The online battle draws `np.state`, read fresh every frame. Nothing keeps an old state object: a replay replaces it.
+- **At once:** hits, blocks, dust, whiffs, jumps. **Held until `np.confirmed()` has passed their frame, then checked against the state:** every announcer line, Madness landing (call, ripple, overlay), KO, Horror. A Horror's sequence and its sound start when its first frame is confirmed; until then the fight holds its freeze pose (at most 12 frames). If a Horror vanishes without a KO its sound stops, with no sting. After a rejoin its cues start from where it is, not from the beginning.
+- `horrorSeen` is saved only when confirmed. "Flawless sanity!" comes from the state.
+- On `end`, held events are flushed and the drawn copy plays on to the winner's pose, then the results show. The winner is always the server's.
+
+### Screens
+
+Menu: **Versus → Play online**, beside "Two players" and "Versus the CPU". Keyboard, controller and mouse work on all of them, and every one has a way back. The menu's Versus hint stops saying "on the same computer".
+
+- **Play online:** Make a room / Join a room / Back. "Fight a friend on their own computer. Make a room and send them the link."
+- **Your room:** the code in large clay letters, the link and the game's plain address ("Go to eldritchclayhem.synapticnoise.com, then Versus, Play online, Join a room"), Copy link, Share where the device has it, "Waiting for your friend… Come back to this tab once you've sent it." "Link copied" shows only when the copy worked; otherwise the link is selected with "Press Ctrl+C, or read your friend the code" (a controller press can't copy). When the friend arrives: a chime, "Your friend is here!", the tab's title changes to it, and picking opens.
+- **Join a room:** five slots; typing takes lower case, spaces and a pasted link; a letter pad for controller and mouse.
+- **Opening a link:** the title says "Your friend is waiting! Press any key to join." The first press joins (sound needs it) and `?room=` leaves the address bar. **On a touch-only device it doesn't join,** so it can't take the seat: the phone notice says "Open this link on a computer, or type CODE there."
+- **Picking:** one screen, both players: your grid and preview, the friend's preview with their choice and "Ready". A controls card for the device you're using (move, block by holding back, the four attacks, Throw, Madness, Snap Out). Back unlocks; Back again asks "Leave the room?".
+- **VS:** cards tagged You and Friend. "Waiting for your friend…" once your side is loaded.
+- **The fight:** the HUD names read "You" and "Friend" under the gods' names. A bouncing "You" arrow stands over your fighter from the intro to 2 s after "Fight!" each round. Key prompts are for your own side only. A small clay connection light sits under the timer, amber with "Slow connection". The first time ever you are maddened online, the Snap Out plate is larger with "Your directions are turned! This fixes it, for some health." A newcomer (first-fight tips not yet seen) gets the three tips as small plates in round 1, unpaused.
+- **No pausing.** Escape / Start opens a small panel to one side, over the live fight: "The fight is still going!", Keep fighting (focused), Move List, Leave ("Your friend wins"). It ignores Confirm for half a second and until attack buttons are let go; Escape / Start closes it. Losing the window's focus opens nothing and lets go of all keys.
+- **Every device works all the time:** the solo keys and any controller, for whichever side you're on. A controller unplugged shows a small note, "Controller disconnected: use the keyboard, or plug it back in", over the live fight.
+- **Dropped:** "Waiting for your friend to come back… 30", with Leave. Your own: "Reconnecting…".
+- **Result:** "You win" / "You lose" / "Draw" on the usual results screen, with why when it isn't a plain win: "Your friend left", "The match ran too long", "Your games stopped matching, so the match was ended", "The match was interrupted". The room's score ("You 2 – 1 Friend"). **Rematch** (same god, locked at once), **Change god** (a rematch that opens picking), **Leave**. "Your friend wants a rematch!" when they do. After pressing: "Waiting for your friend…", and after 20 s "They may have gone.", with Leave still there. After "Your friend left", or if the room has closed, Rematch is replaced by **Make a new room**. If the connection dropped here, Rematch reconnects first.
+- **Can't connect,** each with a way back: not available ("You can still play on your own."), full ("Already open in another tab or on another device? Ask your friend for a new room."), no such room or closed ("Check the code, or make a new room"), match over, busy, out of date. **Reload** on "out of date" runs the game's updater (`gamePwa.check()` then `restart()`; a plain reload serves the old copy), shows "Getting the update…", keeps the code, and says "Try again in a few minutes" if there is none yet.
+
+### Coming and going
+
+- **Hidden while waiting or picking:** browsers stop drawing a hidden tab, and the maker's tab is hidden whenever they send the link. In `pick` and `load` a small Web Worker timer keeps `np.tick()` going, so they aren't counted as gone. A hidden player's lock doesn't count until they're back, so a fight never starts without them; their 90 s limit waits too. In `fight`, hidden for 3 s counts as gone, as gamegen does it.
+- **Reload mid-match:** on `start` the page saves the room, seed, both gods, side and score in `sessionStorage`. On load it fetches that art first (at most 15 s), then `np.rejoin()`. If the match ended meanwhile, the same record draws the result.
+- **The link opened again in the same browser** (tab closed by mistake): the seat's token is also kept in `localStorage` for that code. It is reused only when no live tab holds that seat (a Web Lock named for the code), so a second tab opened on purpose still joins as the friend.
+
+### Testing
+
+`tests/run.mjs` gains: pack/unpack for all 256 values and all 4,096 button states; no phantom or lost press through a script of overlapping holds, Dash chords included; the same twice through `rules.js` for 10 minutes; online and local identical (the plain sim fed through pack and unpack, without `obs` and `ev`); every move's frame data unchanged by the move; the phases (picking, unlocking, auto-lock, loading, leaving in each phase); `rulesId` fresh; a five-minute rejoin replay under 3 s. Then gamegen's bots (all checks), the lag proxy (60 ms each way, held frames under 2%; `--spike 300`), and full matches between two browser tabs.
+
 ## Determinism and tests
 
 `sim.step(state, inputP1, inputP2)` is a pure function of the state and the two input bitmasks for that frame. Later, online play exchanges bitmasks through a Cloudflare Durable Object with rollback (save state, restore, re-simulate). No sim change needed.

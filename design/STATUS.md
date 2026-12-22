@@ -4,6 +4,7 @@
 
 1. `We want to make a 2d stop-motion/clay fighting game in which you play as 8-12 different HP Lovecraft elder gods / monsters -- some may unlock by beating story mode, perhaps as different characters. It should be a fighting game with a series of moves per elder god using typical controls. I like the Tekken for real moves, throws, and such, and Guilty Gear series for wacky interesting movies and big payoffs. Each character should have some unique/interesting attacks with special fx, and each should have a Madness and a Horror attack. If Madness lands the opponents controls are all flipped 90 or 180 degrees -- they can still do everything, but the moves are all backwards, and there's a common easy-to-do move to choose to take a fair bit of damage and restore your controls (this can't knock you out -- but could drop you extremely low). The Horror move is like a finishing move that either hurts a lot or has a whole finishing sequence if it's enough to take the opponent out. But, it's all madness, special fx, warping screens, and such -- not actual violence. It should be playable against the computer and against another local player. There should be a story mode that leverages Lovecraft lore. Characters should look cool and have plenty of good animations for their moves and such. The opponents should have brief intro animations and victory/loss screens and such. Keep in mind we'll want to support 2 player via a server, probably Cloudflare, but we'll add that after we nail down the local game, just worth keeping in mind as you design/impl. --share-design --budget 50 --art-sheet --walkthrough --trailer --gamepad --controls --feedback --target desktop --publish --no-confirm`
 2. (mid-run note) `When you pause you should be able to see the moves of the current players. There should probably be a training mode where you can practice your moves against a dummy opponent. When you play the computer in story mode of 1 v CPU the computer should fight well but with a reasonable/typically difficulty ramp as you progress through a story / 1vCPU run.`
+3. (2026-12-22, change) `Okay, gamegen should now have --online instructions. Let's use them to add online pvp fights as you sugested.`
 
 ## Settings
 
@@ -14,6 +15,7 @@
 - Gamepad: yes
 - Controls: changeable
 - Feedback: on
+- Online: yes
 - Budget: $50
 - Rounds: 2
 - Share design: page (mockups $5)
@@ -88,3 +90,12 @@ Plans page: yes (--no-confirm)
 - Art sheet rebuilt to link the game's own files on its site (manifest "links"; 42 MB of copies → 13 MB); card picture from the site's social card (gallery 7cea0a9).
 - Design page still uses copied mock pictures (plans.md: link them from the public repo on a rebuild; left as is).
 - Gallery: added at the top of synapticnoise.com (commit b433731), live.
+
+## Change: online PvP (2026-12-22, gamegen 2026.12.20)
+
+- Measured: SMALL job. Sim is already one plain integer state at 60 Hz (0 floats in 101k random frames, 0.008 ms a step, 14.6 KB state of which 11 KB is the AI's `obs` ring, dropped online).
+- Needs CLOUDFLARE_WORKERS_TOKEN in .env before publishing (not set as of 2026-12-22); local build and test don't.
+- [x] Design (Online section) + one review round (19 findings, all settled; REVIEW_LOG.md)
+- [ ] Rules moved to game/rules/, game/rules.js, server/, bots pass
+- [ ] Online screens
+- [ ] Play-test (bots, lag, two tabs), review, README

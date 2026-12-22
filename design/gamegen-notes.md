@@ -202,3 +202,21 @@ Status here: items 1 and 4 are in place and tested; 2–6 are for the online ste
     publish.md could mention both.
 48. Online later: the service worker caches every asset; network APIs and WebSocket endpoints must be excluded, and
     "offline" needs a meaning for online modes.
+
+
+## J. Building online play (gamegen 2026.12.20, first use on a finished fighter)
+
+49. **online.md promises screens the templates can't support:** "<them> is picking…", moving on when the friend joins,
+    and "Your friend left" after a match. worker.js tells the other player nothing on join, on ready, or on a drop
+    outside `playing`. Wanted: a `peer` message (here / ready / left). Worked around here by making picking the first
+    phase of the match, inside the rules.
+50. **No deliberate leave:** `np.leave()` looks like a drop, so the friend waits 30 s for someone who quit.
+51. **online-bots.mjs ignores `rules.testPicks`** and always picks 'a'/'b', which a real `checkPick` refuses.
+52. **The fingerprint covers 120 frames,** which can be all intro: a changed damage number isn't noticed. Suggest
+    hashing the rules' files, or a longer run.
+53. **"The reload picks up the update" isn't true** with the pwa.js template: it needs `gamePwa.check()` + `restart()`.
+54. **A hidden maker:** sending the link hides the tab; the match can start and be forfeited unseen.
+55. **Seats live in sessionStorage:** a closed tab, or a phone tapping the link first, locks the friend out ("full").
+56. **takeEvents() gives no frame,** and nothing reports an event a replay cancelled: big effects need holding until
+    confirmed. online-rollback.md could say which kinds.
+57. **CPU memory in the state** (an observation ring) made rejoin 5× slower and 4× bigger: a checklist item.

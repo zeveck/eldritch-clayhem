@@ -115,3 +115,13 @@ Budget: fine; mockup allowance remainder released to reserve.
 - Outcome edge cases (double KO = draw round, sudden death; Horror trade = double KO). Cost ≈ $35.60 of $50.
 
 **Converged after 2 rounds** (round 2 had no must-fix; all should-fix resolved).
+
+## Change: online PvP (2026-12-22), one round
+
+Player 10 findings, Builder 9. All settled in the design's "Online play" section:
+- **No join/ready/left messages from the server (both reviewers, must-fix):** picking became the match's first phase, so presence, picks, locks and leaving all travel as presses. No template edited. Logged for gamegen.
+- **Seat lost with the tab, phone taking the seat, maker away in a chat app, rematch with nobody there, dead controller (must-fix):** touch-only doesn't join; localStorage token behind a Web Lock; a worker timer keeps a hidden lobby alive; lock counts only when visible; clear waits and "Make a new room"; every device accepted, no pause.
+- **Bots pick 'a'/'b' and ignore testPicks (must-fix):** those letters are allowed and start straight in the fight. Logged for gamegen.
+- **Horror and announcer on wrong guesses, reload before art, Reload serving the old copy, packer rule (should-fix):** held until confirmed; record saved on start; the game's own updater; drop-and-latch rule spelled out, 0 = neutral.
+- **Which one is me, no controls for a newcomer, uneven unlocks, copy from a controller, accidental leave (should-fix):** You/Friend tags and arrow; controls card and unpaused tips; all nine gods open online; honest copy; guarded Leave panel.
+- Verified sound by the builder: whole-number state, random matches finish (longest 15,224 frames), 18,000-frame rejoin 0.52 s, bundler and service worker need no change.
