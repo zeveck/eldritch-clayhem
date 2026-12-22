@@ -1,8 +1,6 @@
 // server/guard.js: what may reach gamegen's room code (worker.js) at all.
-// It unpacks a press message ([[press, how many frames], ...]) before it looks at
-// how long it is, so [[0, 1000000000]] would fill the server's memory: 40
-// characters could stop every room on the machine. Here, before anything is
-// unpacked, only the counts are looked at; worker.js still checks the rest.
+// Each press message says how many frames each press lasted. Those counts are
+// checked here, before anything is unpacked; worker.js still checks the rest.
 
 export const MOST_FRAMES = 360; // in one message: worker.js's own limit (2 x 3 s)
 

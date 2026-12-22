@@ -516,6 +516,10 @@ Menu: **Versus → Play online**, beside "Two players" and "Versus the CPU". Key
 - **`{ t: 'leave' }`** ends a running match at once: a forfeit for the one who stays.
 - **No presses for 10 s** from a player whose page still says it's there (the other one's match being held for them) counts as gone, with the usual 30 s; only new presses bring them back. A page that runs always sends presses, so lag, held frames and hidden lobby tabs don't trip it.
 
+### Leaving takes a hold
+
+Online, anything that gives up the room (Leave, Leave the room, Make a new room, Back out of picking) needs its button **held for 0.8 s**, with a ring filling round it; letting go cancels. A mouse click acts at once. One shared control does this for every online screen, so attack presses can never leave a room, whatever opens when. It replaces the "are you sure?" questions. Medium is never Back online: only Escape and the controller's Back are. From `start` until picking opens, the results take no input.
+
 ### Coming and going
 
 - **Hidden while waiting or picking:** browsers stop drawing a hidden tab, and the maker's tab is hidden whenever they send the link. In `pick` and `load` a small Web Worker timer keeps `np.tick()` going, so they aren't counted as gone. A hidden player's lock doesn't count until they're back, so a fight never starts without them; their 90 s limit waits too. In `fight`, hidden for 3 s counts as gone, as gamegen does it.

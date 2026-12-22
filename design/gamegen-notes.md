@@ -257,3 +257,7 @@ Status here: items 1 and 4 are in place and tested; 2–6 are for the online ste
 67. A side that only sends `here` is never counted as gone, and the match stands still.
 68. A `null` message throws in worker.js; `leave()` while connecting later emits an `unreachable` error.
 69. Netplay's default `storage` parameter throws where the browser blocks storage, which can stop a game from booting.
+70. **Online + fighting game: leaving must take a hold.** Two review rounds kept finding new places where attack presses
+    (Light = Confirm, Medium = Back) left the room: results, dropped-connection box, picking opened by the friend, the
+    leave panel, the gap before a rematch. Guarding screens one by one missed some each time; one hold-to-leave rule for
+    all of them is the fix. Worth stating in online.md, with "play a whole session attacking non-stop" as a test.
