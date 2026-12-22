@@ -5,7 +5,7 @@ import { fetchRetry, setSrc } from '../net.js';
 // the Gallery and portrait fallbacks. Missing previews mean "coming soon".
 
 import { previewBase } from '../data/gods.js';
-import { gods as rosterGods } from '../fight/roster.js';
+import { gods as rosterGods } from '../../rules/roster.js';
 
 const NONE = { ready: false, failed: true };
 

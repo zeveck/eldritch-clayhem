@@ -335,7 +335,7 @@ Checked in claygen's code: `sprites` measures **one frame box over every frame o
 2. **Size:** target `heightPx` = height (m) × 154 (Cthulhu 400, Dagon 308, Shub 339, Shoggoth 262, Mi-Go 231, Elder Thing 293, Nyarlathotep 308, King 323, Yog-Sothoth 339). Render each group at `--size 256`, read its `heightPx`, then render again at `--size round(256 × target / heightPx)` (max 1024). Free, a few minutes per group.
 3. **Repack** (`tools/repack.py`, Pillow): trims every frame to its alpha box (alpha > 8), resizes a group by up to ±5% if its `heightPx` is off target (so one god has one scale), packs into ≤ 4096² WebP atlases (quality 90, with alpha), and writes:
    - `<god>.atlas.json`: per clip, per frame: atlas, x, y, w, h, and the offset from the feet anchor; plus strike points and `Head`/`Core` points;
-   - `fight/data/<god>.boxes.js` (`export default { … }`, so the sim imports it in the browser and in Node with no fetch): hitboxes and hurtboxes per clip, per frame (below);
+   - `rules/data/<god>.boxes.js` (`export default { … }`, so the sim imports it in the browser and in Node with no fetch): hitboxes and hurtboxes per clip, per frame (below);
    - `<god>.preview.webp` + JSON: the idle loop and one **strike-pose frame per move** (≈15), all at half game size (Cthulhu 200 px tall), ≤ 400 KB. Loaded with the portraits and UI.
 4. **Draw:** at scale `height × 154 / heightPx` (≈ 1.0) into the 1280×720 canvas. The canvas is a fixed 1280×720, so larger sprites would be wasted; the WebGL pass upscales it.
 5. **Memory budget:** ≤ 110 MB decoded per god (estimate: Cthulhu ≈ 226 frames × ~340×320 px × 4 B ≈ 98 MB; Mi-Go ≈ 45 MB). A fight holds 2 gods + props + stage + preview strips ≤ 270 MB. `repack.py` prints each god's decoded size; over 110 MB it first lowers that god's **storage scale** in 0.02 steps (down to 0.88; atlas JSON records `store`, and the renderer draws at 1/`store`, so the god keeps its on-screen size and clay stays soft), and fails only if 0.88 still doesn't fit (then cut idle, victory and intro to 12 frames). Measured: Cthulhu ≈119.5 MB at 1.0 → ≈101 MB at 0.92. **Measured on the vertical slice** (Cthulhu is the largest) before the other gods are rendered.
@@ -351,12 +351,12 @@ Generated from the sprites, then tuned by hand.
 - **Hurtboxes** for every frame, from the trimmed alpha: split the alpha box into head (top 25%), body (25–70%) and legs (70–100%); each rect covers columns where ≥ 20% of that band's rows have alpha > 64, shrunk 10% each side. On active frames, add a small hurtbox (0.6 × the hitbox) on the striking limb, so pokes can be stuffed.
 - **Loops** (idle, walk, victory, crouch hold) use **one union hurtbox per clip**, so standing still never jitters the hurtbox.
 - **Projectiles and minions:** their sprite's alpha box × 0.8.
-- Output: `fight/data/<god>.boxes.js` (generated, `export default`). Hand edits go in `fight/moves/<god>.js` under `boxes`, which override the generated ones frame by frame.
+- Output: `rules/data/<god>.boxes.js` (generated, `export default`). Hand edits go in `rules/moves/<god>.js` under `boxes`, which override the generated ones frame by frame.
 
 ### Box model (sim side)
 
 - The sim picks each fighter's boxes by `poseIndex(state)` (see Sprite timing). The renderer draws the same frame.
-- **Pushbox:** one constant per god, per stance (stand / crouch / air), in `fight/moves/<god>.js`. Not per frame. It keeps fighters apart and sets corner push.
+- **Pushbox:** one constant per god, per stance (stand / crouch / air), in `rules/moves/<god>.js`. Not per frame. It keeps fighters apart and sets corner push.
 - **Throw range:** a throw connects when the gap between the two pushboxes is ≤ the thrower's throw reach (default 30 px; Cthulhu 50 px, Shub-Niggurath 40 px). Command grabs list their own reach.
 - **Debug page** `tools/boxes.html`: plays each move with its boxes; a contact sheet of every active frame per god is screenshotted and checked. Training's "show hitboxes" draws the same boxes in-game.
 
@@ -435,7 +435,7 @@ Render each at `--size` = on-screen height × 1.2, rounded, at least 96 and at m
 
 ## Tech plan
 
-- **Files:** `game/index.html`, `game/css/`, `game/src/`: `main.js`, `loop.js`, `input.js`, `controls.js` (gamegen template), `pad.js`, `audio.js`, `assets.js`, `screens/*.js`, `fight/sim.js` (pure simulation), `fight/moves/*.js` (per-god move data, pushboxes and special behaviour), `fight/data/<god>.boxes.js` (generated boxes, `export default`), `fight/horror/*.js` (timelines), `fight/ai.js`, `render/fight.js`, `fx/post.js` (WebGL pass), `fx/particles.js`, `fx/treat.js`, `story.js`, `save.js`; `game/assets/…`, `game/vendor/` (gh-feedback, report.js), `game/fonts/`; service worker + manifest. Tools and tests outside `game/`: `tools/repack.py`, `tools/boxes.html`, `tests/*.mjs`.
+- **Files:** `game/index.html`, `game/css/`, `game/src/`: `main.js`, `loop.js`, `input.js`, `controls.js` (gamegen template), `pad.js`, `audio.js`, `assets.js`, `screens/*.js`, `game/rules/sim.js` (pure simulation), `rules/moves/*.js` (per-god move data, pushboxes and special behaviour), `rules/data/<god>.boxes.js` (generated boxes, `export default`), `fight/horror/*.js` (timelines), `rules/ai.js`, `render/fight.js`, `fx/post.js` (WebGL pass), `fx/particles.js`, `fx/treat.js`, `story.js`, `save.js`; `game/assets/…`, `game/vendor/` (gh-feedback, report.js), `game/fonts/`; service worker + manifest. Tools and tests outside `game/`: `tools/repack.py`, `tools/boxes.html`, `tests/*.mjs`.
 - **Rendering:** a fixed 1280×720 2D canvas for the scene. A WebGL2 canvas on top uploads it as a texture each frame and applies the warp shader (ripple, swirl, fisheye, chroma split, invert, hue roll, kaleidoscope, vignette, per-half warp for a maddened player, clamped to ≤ 4 px over the fighters). **When every uniform is zero, the pass is skipped** and the 2D canvas is shown directly. Without WebGL2: tint and vignette only. Scaled to the window with letterbox, devicePixelRatio aware.
 - **Assets loading:** shared UI, fonts, portraits and preview strips first; each fighting god's atlases and props during the VS splash (or the Training loader); stage and music per match.
 - **Audio:** Web Audio, buses for music / sfx / voice; unlocked on first input.
@@ -470,6 +470,7 @@ The server says nothing to one player about the other until a match starts. So *
 - **0 is always "nothing pressed".** netplay uses it for its delay frames and first guess.
 - **In `pick`:** 1–72 = god (9) × colour (2) × locked (2) × has seen that god's Horror finish (2). The state keeps the last one sent; 0 changes nothing. Unlocking is allowed until both are locked.
 - **In `load`:** 252 = loaded.
+- **Hidden, in `pick` and `load`:** 73 = this player's tab is hidden, 74 = it's back (so is any pick, or loaded). A hidden player's lock and 90 s wait, and so does the start of the fight.
 - **In `fight`:** 9 directions (opposites cancel, as `toNumpad` does) × 28 button sets = 252 values, 0–251, ordered so 0 is neutral. The 28: the 16 combinations of Light, Medium, Heavy, Eldritch; Throw, Madness, Snap Out, Dash alone; Dash with each of those other seven; one spare, read as nothing.
 - **Leaving, in any phase:** 253 and 254 alternating for 8 frames. Random presses don't make that by accident. Otherwise 252–255 read as nothing pressed.
 - **What doesn't fit:** with two or more attacks held, Dash is dropped; otherwise the newest press is kept. Any dropped button stays dropped until it is physically released, so nothing ever looks like a second press. Quick taps are cleared only when `np.tick()` returned true.
@@ -520,7 +521,7 @@ Menu: **Versus → Play online**, beside "Two players" and "Versus the CPU". Key
 `sim.step(state, inputP1, inputP2)` is a pure function of the state and the two input bitmasks for that frame. Later, online play exchanges bitmasks through a Cloudflare Durable Object with rollback (save state, restore, re-simulate). No sim change needed.
 
 **Rules:**
-- `fight/**` (every file, recursively) uses no DOM, no `window`, no `fetch`, no `Math.random`, no `Date` or `performance`, no trig. A test greps for them.
+- `game/rules.js` and `game/rules/**` (every file, recursively) uses no DOM, no `window`, no `fetch`, no `Math.random`, no `Date` or `performance`, no trig. A test greps for them.
 - Positions and velocities are integers in 1/256 px.
 - **Everything that affects play is in state and counted in frames:** hitstop, super freeze, the Horror timeline frame and the non-lethal 90f cinematic, the round-end and KO sequence, round timer, camera x and zoom and the max separation, Madness rotation, its timer and rotation-cycle timers, Yog's Key position history (a 60-frame ring buffer per fighter), projectiles and minions, the seeded RNG, each fighter's pose index inputs (walk distance, loop counters), and CPU state (its observation ring buffer and its own seeded RNG).
 - Rendering has its own RNG (sparks, dust, shake) and never writes to state.

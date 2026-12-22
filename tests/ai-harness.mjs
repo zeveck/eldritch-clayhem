@@ -4,10 +4,10 @@
 // Seeded and fast-forward. Exits non-zero if a pass/fail check fails;
 // "report" lines are measurements to tune against.
 
-import { createMatch, step, madden } from '../game/src/fight/sim.js';
-import { gods } from '../game/src/fight/roster.js';
-import { rotateDirs } from '../game/src/fight/inputs.js';
-import { B, DIR_BITS, BOSS_HP } from '../game/src/fight/consts.js';
+import { createMatch, step, madden } from '../game/rules/sim.js';
+import { gods } from '../game/rules/roster.js';
+import { rotateDirs } from '../game/rules/inputs.js';
+import { B, DIR_BITS, BOSS_HP } from '../game/rules/consts.js';
 
 const args = process.argv.slice(2);
 const QUICK = args.includes('--quick');

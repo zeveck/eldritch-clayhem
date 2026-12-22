@@ -6,7 +6,7 @@
 // A press shorter than a frame still counts (held ∪ pressed-since-last-read).
 // Madness rotation is NOT applied here: the sim does it.
 
-import { B } from './fight/consts.js';
+import { B } from '../rules/consts.js';
 import { readPads, padFamily } from './pad.js';
 
 const BIT = {

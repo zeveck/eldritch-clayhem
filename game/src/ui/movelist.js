@@ -6,9 +6,9 @@
 // bindings. While a player is maddened, a banner says so and every motion
 // shows the rotated arrows to press, with the normal arrows in grey beside.
 
-import { getSet, gods as rosterGods } from '../fight/roster.js';
-import { rotateDirs } from '../fight/inputs.js';
-import { B } from '../fight/consts.js';
+import { getSet, gods as rosterGods } from '../../rules/roster.js';
+import { rotateDirs } from '../../rules/inputs.js';
+import { B } from '../../rules/consts.js';
 import { spritesFor, drawFrame } from '../render/sprites.js';
 import { godInfo, moveWords, portraitUrl, BTN_NAMES } from '../data/gods.js';
 import { PAL, FONT, TITLE, clay, text, arrow, keycap, padGlyph, contain, rr, prompts, FOOT } from './kit.js';

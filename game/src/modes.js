@@ -5,7 +5,7 @@
 // quiet stacking mercy, Continue / Continue on Easy, endings and unlocks.
 
 import { ORDER, godInfo, STAGES, STAGE_ORDER } from './data/gods.js';
-import { BOSS_HP } from './fight/consts.js';
+import { BOSS_HP } from '../rules/consts.js';
 import TEXT from './story-text.js';
 import { createBattle } from './screens/battle.js';
 import { selectScreen } from './screens/select.js';

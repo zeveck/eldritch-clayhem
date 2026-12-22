@@ -220,3 +220,8 @@ Status here: items 1 and 4 are in place and tested; 2–6 are for the online ste
 56. **takeEvents() gives no frame,** and nothing reports an event a replay cancelled: big effects need holding until
     confirmed. online-rollback.md could say which kinds.
 57. **CPU memory in the state** (an observation ring) made rejoin 5× slower and 4× bigger: a checklist item.
+58. **online-bots.mjs `play` fails falsely on a fast connection:** presses go out 2 frames early, so the server can end
+    the match on a frame the bot hasn't reached ("its copy of frame N is gone"); 2 of 4 runs. netplay.js has the same
+    gap: at `end`, `np.state` may be up to 2 frames short. It should catch up before emitting `end`.
+59. **wrangler dev on a slow mount** (a Windows drive in WSL) pushed pings to 60–870 ms: `--persist-to` a /tmp folder
+    fixes it.

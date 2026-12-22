@@ -8,10 +8,10 @@
 // record and playback, refills, self-Madness, input display, frame data,
 // hitboxes and the reset binding. screens/fight.js stays the ?dev=fight screen.
 
-import { createMatch, step, skipIntro, madden, refill } from '../fight/sim.js';
-import { createAI } from '../fight/ai.js';
-import { getSet } from '../fight/roster.js';
-import { B, FP } from '../fight/consts.js';
+import { createMatch, step, skipIntro, madden, refill } from '../../rules/sim.js';
+import { createAI } from '../../rules/ai.js';
+import { getSet } from '../../rules/roster.js';
+import { B, FP } from '../../rules/consts.js';
 import { createFightRenderer } from '../render/fight.js';
 import { spritesFor, makeLook, releaseSprites } from '../render/sprites.js';
 import { stageUrl, STAGES, godInfo } from '../data/gods.js';

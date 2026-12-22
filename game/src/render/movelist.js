@@ -4,9 +4,9 @@
 // player is maddened, a banner says so and every motion also shows the
 // rotated arrows to press, with the normal arrows in grey beside them.
 
-import { getSet } from '../fight/roster.js';
-import { rotateDirs } from '../fight/inputs.js';
-import { B } from '../fight/consts.js';
+import { getSet } from '../../rules/roster.js';
+import { rotateDirs } from '../../rules/inputs.js';
+import { B } from '../../rules/consts.js';
 
 const PAL = { abyss: '#1b1530', yellow: '#e0c040', bone: '#efe3c8', grey: 'rgba(239,227,200,0.35)' };
 const FONT = (px, w = 600) => `${w} ${px}px Fredoka, "Trebuchet MS", system-ui, sans-serif`;

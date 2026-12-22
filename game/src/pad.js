@@ -3,7 +3,7 @@
 // Standard mapping; left stick (dead zone 0.25, by length) and d-pad move.
 // Returns, per pad index, the screen-space bitmask plus fixed-button edges.
 
-import { B } from './fight/consts.js';
+import { B } from '../rules/consts.js';
 
 const DEAD = 0.25;
 const prevButtons = {};

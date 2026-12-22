@@ -107,7 +107,8 @@ Eldritch Clayhem is a plain web page. Serve the `game` folder with any static we
     python3 -m http.server 8000
 
 then open http://localhost:8000. (Browsers won't run it opened straight from the file.) After changing anything in
-`game/src`, run `node tools/bundle.mjs` to rebuild the published bundle.
+`game/src`, run `node tools/bundle.mjs` to rebuild the published bundle; after changing `game/rules.js` or `game/rules/`,
+run `node tools/rules-id.mjs` first.
 
 ## Credits
 

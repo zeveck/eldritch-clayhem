@@ -10,12 +10,12 @@ import { setSrc } from '../net.js';
 // Gods with repacked atlases (render/sprites.js) are drawn as clay sprites by
 // the same pose the sim uses for boxes; others fall back to the capsule.
 
-import { pose, boxesFor } from '../fight/sim.js';
+import { pose, boxesFor } from '../../rules/sim.js';
 import { loadSprites, spritesFor, drawFrame, pointOf, LOOKS } from './sprites.js';
-import { getSet } from '../fight/roster.js';
-import { FP, FLOOR_Y, MADNESS_FRAMES, STAGE_HALF } from '../fight/consts.js';
-import { rotateDirs } from '../fight/inputs.js';
-import { B } from '../fight/consts.js';
+import { getSet } from '../../rules/roster.js';
+import { FP, FLOOR_Y, MADNESS_FRAMES, STAGE_HALF } from '../../rules/consts.js';
+import { rotateDirs } from '../../rules/inputs.js';
+import { B } from '../../rules/consts.js';
 import { createHorrorPlayer } from './horror.js';
 import { godInfo } from '../data/gods.js';
 import { loadProp, drawPropAt } from './props.js';

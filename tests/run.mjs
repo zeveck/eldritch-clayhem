@@ -2,18 +2,24 @@
 //   node tests/run.mjs
 // Determinism (replay, clone/restore), input rules (rotation × facing,
 // chords vs chains, late chords, fallback), Snap Out, Horror, rounds, boxes,
-// and the forbidden-API grep over game/src/fight/**.
+// online play (the wire, the phases, replays), and the forbidden-API grep over
+// game/rules.js and game/rules/**.
 
 import { readFileSync, readdirSync, statSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { createMatch, step, hash, clone, madden, forceFinish, forceHorror, poseIndex, boxesFor } from '../game/src/fight/sim.js';
-import { rotateDirs, toNumpad } from '../game/src/fight/inputs.js';
-import { getSet, gods } from '../game/src/fight/roster.js';
-import { B, FP } from '../game/src/fight/consts.js';
-import * as C from '../game/src/fight/consts.js';
+import { createMatch, step, hash, clone, madden, forceFinish, forceHorror, poseIndex, boxesFor } from '../game/rules/sim.js';
+import { rotateDirs, toNumpad } from '../game/rules/inputs.js';
+import { getSet, gods } from '../game/rules/roster.js';
+import { B, FP } from '../game/rules/consts.js';
+import * as C from '../game/rules/consts.js';
 import { sanitize } from '../game/src/save.js';
 import { build } from '../tools/bundle.mjs';
+import { versionFile } from '../tools/rules-id.mjs';
+import rules, * as R from '../game/rules.js';
+import { Netplay, checksum, fingerprint, packInputs, unpackInputs } from '../game/netplay.js';
+import { createAI } from '../game/rules/ai.js';
+import { ORDER, STAGE_ORDER } from '../game/src/data/gods.js';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 let pass = 0, fail = 0;
@@ -1120,17 +1126,273 @@ test('12b. save: a loaded save keeps only fields whose type matches a fresh one 
   eq(JSON.stringify(sanitize({ v: 1, settings: null }).settings), JSON.stringify(fresh.settings), 'settings: null → defaults');
 });
 
-test('12c. game/dist/game.js (the published bundle) is up to date with game/src (node tools/bundle.mjs)', () => {
+test('12c. game/dist/game.js (the published bundle) is up to date with game/src and game/rules (node tools/bundle.mjs)', () => {
   const { code } = build();
   ok(readFileSync(join(ROOT, 'game/dist/game.js'), 'utf8') === code, 'out of date: run node tools/bundle.mjs');
 });
 
-test('7. game/src/fight/** uses no DOM, window, fetch, Math.random, Date, performance or trig', () => {
+// ── 13. online play (game/rules.js) ──
+const BUTTONS = C.BTN_BITS, ATT = B.L | B.M | B.H | B.E;
+const nBits = (x) => { let n = 0; for (; x; x &= x - 1) n++; return n; };
+const steps = (s, a, b, n, from = 0) => { const evs = []; for (let i = 0; i < n; i++) evs.push(...rules.step(s, [a, b], from + i)); return evs; };
+const LEAVES = (i) => R.LEAVE[i & 1];
+const lobby = (seed = 5) => rules.init(seed, [null, null]);
+const P = (god, o = {}) => R.packPick({ god, ...o });
+
+test('13a. the wire: all 256 values and all 4,096 button states', () => {
+  for (let v = 0; v < 256; v++) {
+    const bits = R.unpackButtons(v);
+    ok(Number.isInteger(bits) && bits >= 0 && bits < 4096, `value ${v}`);
+    if (v < 243) eq(R.packButtons(bits), v, 'round trip'); else eq(bits, 0, `value ${v} is nothing pressed`);
+    const pick = R.unpackPick(v);
+    if (v >= 1 && v <= 72) eq(R.packPick(pick), v, 'pick round trip'); else eq(pick, null, `value ${v} is no pick`);
+  }
+  eq(R.packButtons(0), 0, 'neutral'); eq(R.unpackButtons(0), 0, 'neutral');
+  for (let bits = 0; bits < 4096; bits++) {
+    const v = R.createPacker().pack(bits), got = R.unpackButtons(v);
+    ok(Number.isInteger(v) && v >= 0 && v < 243, `state ${bits} → ${v}`);
+    for (const f of [1, -1]) eq(toNumpad(got, f), toNumpad(bits, f), `directions of ${bits}`);
+    const b = bits & BUTTONS, g = got & BUTTONS;
+    eq(g & ~b, 0, `state ${bits} gains no button`);
+    ok(!b || g, `state ${bits} isn't lost whole`);
+    // What must fit: the attacks in any mix, one other button, Dash with one of anything.
+    if (!(b & ~ATT) || nBits(b) === 1 || (b & B.DASH && nBits(b) === 2)) eq(g, b, `state ${bits} fits`);
+    if (!(b & (B.THROW | B.MAD | B.SNAP)) && nBits(b & ATT) >= 2) eq(g, b & ATT, `state ${bits}: Dash dropped`);
+  }
+  for (const g of ORDER) for (const color of [0, 1]) for (const locked of [false, true]) for (const seen of [false, true]) {
+    eq(JSON.stringify(R.unpackPick(P(g, { color, locked, seen }))), JSON.stringify({ god: ORDER.indexOf(g), color, locked, seen }), 'pick');
+  }
+  eq(R.GODS.join(), ORDER.join(), 'gods, in the select screen\'s order'); eq(R.ONLINE_STAGES.join(), STAGE_ORDER.join(), 'stages');
+});
+
+test('13b. overlapping holds: no press is lost or made up; a dropped button stays dropped until let go', () => {
+  const feed = (script) => { const p = R.createPacker(); return script.map((b) => { const v = p.pack(b); p.sent(); return R.unpackButtons(v); }); };
+  const same = (script, want, what) => eq(feed(script).join(), want.join(), what);
+  const { L, M, H, E, THROW, MAD, SNAP, DASH, RIGHT } = B;
+  same([L, L | THROW, L | THROW, L, 0, L], [L, THROW, THROW, 0, 0, L], 'Throw over a held Light: Light stays dropped, then presses again');
+  same([DASH | RIGHT, DASH | RIGHT | L, DASH | RIGHT | L | M, DASH | RIGHT | L, DASH | RIGHT, RIGHT, DASH | RIGHT],
+    [DASH | RIGHT, DASH | RIGHT | L, RIGHT | L | M, RIGHT | L, RIGHT, RIGHT, DASH | RIGHT], 'Dash with two attacks');
+  same([H, H | E, H | E | DASH, E | DASH, 0], [H, H | E, H | E, E, 0], 'Dash pressed over a chord');
+  same([MAD, MAD | SNAP, MAD, 0, MAD], [MAD, SNAP, 0, 0, MAD], 'Snap Out over a held Madness');
+  same([DASH, DASH | THROW, DASH | THROW | L, DASH | L, L], [DASH, DASH | THROW, DASH | L, DASH | L, L], 'a third button over Dash + Throw');
+  same([THROW | L, THROW | L, L, 0], [THROW, THROW, 0, 0], 'same frame: Throw wins');
+  // A frame netplay held (tick false) is not sent: the press shows on the next one.
+  const p = R.createPacker();
+  p.pack(L); p.sent(); p.pack(L | THROW);
+  eq(R.unpackButtons(p.pack(L | THROW)), THROW, 'after a held frame');
+  // Random overlapping holds: every edge sent is a real press, and every press on its own is sent.
+  let x = 77; const r = (n) => { x = (Math.imul(x, 1664525) + 1013904223) >>> 0; return (x >>> 8) % n; };
+  const q = R.createPacker(), names = [L, M, H, E, THROW, MAD, SNAP, DASH], down = names.map(() => 0);
+  let raw = 0, out = 0, presses = 0, lost = 0;
+  for (let f = 0; f < 60000; f++) {
+    let now = 0;
+    names.forEach((b, i) => { if (down[i] > 0) down[i]--; else if (r(40) === 0) down[i] = 1 + r(30); if (down[i] > 0) now |= b; });
+    const v = q.pack(now);
+    if (f % 7 === 3) { raw &= now | out; continue; } // a frame netplay held
+    q.sent();
+    const got = R.unpackButtons(v), rawEdge = now & ~raw, edge = got & ~out;
+    eq(edge & ~rawEdge, 0, `frame ${f}: a made-up press`);
+    if (nBits(rawEdge) === 1) {
+      presses++;
+      const dashDrop = rawEdge === DASH && nBits(out & now & ATT) >= 2;
+      if (!(edge & rawEdge) && !dashDrop) lost++;
+    }
+    raw = now; out = got;
+  }
+  ok(presses > 5000, `presses ${presses}`); eq(lost, 0, 'lost presses');
+});
+
+test('13c. the same twice through rules.js for 10 minutes; whole numbers and plain data only', () => {
+  const check = (v, where) => {
+    if (typeof v === 'number') ok(Number.isInteger(v), `${where} is ${v}`);
+    else if (v && typeof v === 'object') { ok([Object.prototype, Array.prototype].includes(Object.getPrototypeOf(v)), `${where} isn't plain`); for (const k of Object.keys(v)) check(v[k], `${where}.${k}`); }
+    else ok(v === null || ['string', 'boolean'].includes(typeof v), `${where} is a ${typeof v}`);
+  };
+  const go = (whole) => {
+    const sums = []; let x = 99, a = 0, b = 0, n = 0, s = null;
+    const r = () => { x = (Math.imul(x, 1664525) + 1013904223) >>> 0; return x >>> 8; };
+    for (let f = 0, left = 36000; left > 0; left--, f++) {
+      if (!s || rules.winner(s) !== null) { s = lobby(1000 + n++); f = 0; }
+      if (r() % 7 === 0) a = r() & 255; if (r() % 7 === 0) b = r() & 255;
+      if (s.phase === 'pick' && f > 30) { a = P(n % 9, { locked: true }); b = P((n * 2) % 9, { locked: true, seen: true }); }
+      if (s.phase === 'load') { a = b = R.LOADED; }
+      rules.step(s, [a, b], f);
+      if (left % 60 === 0) { sums.push(checksum(s)); if (whole) check(s, 'state'); }
+    }
+    ok(n > 3, 'several matches');
+    return sums.join();
+  };
+  eq(go(true), go(false), 'checksums');
+});
+
+test('13d. online and local are the same fight; events carry their frame, and none stay in the state', () => {
+  const pick = [P('dagon', { locked: true, seen: true }), P('king', { color: 1, locked: true })];
+  const s = lobby(31337); steps(s, ...pick, 1); steps(s, R.LOADED, R.LOADED, 1);
+  eq(s.phase, 'fight', 'phase');
+  const local = createMatch({ p1: 'dagon', p2: 'king', seed: 31337, horrorSkip: [true, false] });
+  eq(checksum({ ...s.sim }), checksum(local), 'the first state');
+  const packers = [R.createPacker(), R.createPacker()];
+  const log = inputLog(20000, 11); let n = 0, events = 0;
+  for (const raw of log) {
+    const v = packers.map((p, i) => { const x = p.pack(raw[i]); p.sent(); return x; });
+    const evs = rules.step(s, v, 100 + n);
+    step(local, R.unpackButtons(v[0]), R.unpackButtons(v[1]));
+    eq(JSON.stringify(evs), JSON.stringify(local.ev.map((e) => ({ ...e, f: 100 + n }))), `events, frame ${n}`);
+    eq(s.sim.ev.length + s.sim.obs.length, 0, 'ev and obs stay empty');
+    const strip = ({ ev, obs, ...rest }) => JSON.stringify(rest);
+    if (n % 20 === 0) eq(strip(s.sim), strip(local), `state, frame ${n}`);
+    n++; events += evs.length;
+    if (local.match.over) break;
+  }
+  ok(local.match.over && events > 100, 'a whole match'); eq(rules.winner(s), local.match.winner, 'winner');
+  const w = rules.winner(s), hp = s.sim.f.map((f) => f.hp).join();
+  steps(s, 253, 254, 1); for (let i = 0; i < 40; i++) rules.step(s, [LEAVES(i), 200], n + i);
+  eq(rules.winner(s), w, 'the winner stays'); eq(s.sim.f.map((f) => f.hp).join(), hp, 'health stays'); eq(s.left, -1, 'too late to leave');
+});
+
+// Each god's compiled moves (startup, active, recovery, stun, damage, boxes…), hashed before the move.
+const FRAME_DATA = {
+  capsule: '881fad86', cthulhu: '8436580d', shoggoth: '5892133b', yogsothoth: 'c92ff559', elderthing: '831169ea',
+  dagon: '61458b05', migo: '5d7acd05', king: 'd228fae3', shub: '8ad23088', nyarlathotep: 'c8c3dc4f',
+};
+test('13e. every move\'s frame data is as it was before the rules moved', () => {
+  const now = Object.fromEntries(gods().map((g) => [g, hash(getSet(g))]));
+  eq(JSON.stringify(now), JSON.stringify(FRAME_DATA), 'compiled move files (a deliberate balance change: update FRAME_DATA)');
+});
+
+test('13f. picking: both see it, unlock until both are locked, the look changes on a mirror', () => {
+  const s = lobby();
+  eq(rules.winner(s), null, 'no winner');
+  steps(s, P('king', { color: 1 }), 0, 1); steps(s, 0, 0, 5);
+  let m = R.readMatch(s, 1);
+  eq(m.friend.god + m.friend.color + m.friend.chosen, 'king1true', 'the friend\'s choice stays'); eq(m.you.chosen, false, 'nothing highlighted yet');
+  let ev = steps(s, P('king', { color: 1, locked: true }), 0, 3);
+  eq(ev.map((e) => e.t + e.side).join(), 'lock0', 'one lock event'); eq(s.phase, 'pick', 'one lock is not enough');
+  ev = steps(s, P('dagon'), 0, 1); eq(ev[0].t, 'unlock', 'unlocked'); eq(s.phase, 'pick', 'still picking');
+  steps(s, 0, P('king', { color: 1, locked: true }), 1); eq(s.phase, 'pick', 'still picking');
+  steps(s, P('king', { color: 1, locked: true, seen: true }), 0, 1); eq(s.phase, 'load', 'both locked');
+  eq(JSON.stringify(s.fighters), JSON.stringify([{ god: 'king', color: 1, changed: false }, { god: 'king', color: 0, changed: true }]), 'mirror');
+  steps(s, P('dagon'), P('shub'), 3); eq(s.fighters[0].god, 'king', 'too late to change');
+  steps(s, R.LOADED, 0, 1); eq(s.phase, 'load', 'one loaded'); steps(s, 0, R.LOADED, 1); eq(s.phase, 'fight', 'both loaded');
+  eq(s.sim.cfg.horrorSkip.join(), 'true,false', 'each player\'s own skip'); eq(s.sim.cfg.rounds + '/' + s.sim.cfg.timer, '3/99', 'rounds and timer');
+  ok(new Set(Array.from({ length: 40 }, (_, i) => lobby(i * 7919).stage)).size === 9, 'the seed picks among nine stages');
+});
+
+test('13g. 90 s to pick, then locked on the highlight; a hidden player\'s lock and time wait', () => {
+  const s = lobby();
+  steps(s, P('shub'), P('migo', { locked: true }), 1); steps(s, 0, 0, 79 * 60);
+  eq(R.readMatch(s, 0).you.countdown, null, 'no countdown yet'); steps(s, 0, 0, 60);
+  eq(R.readMatch(s, 0).you.countdown, 10, 'the last ten seconds'); eq(R.readMatch(s, 1).you.countdown, null, 'not for a locked player');
+  steps(s, P('shub'), 0, 600 - 2); eq(s.phase, 'pick', 'one frame to go');
+  const ev = steps(s, P('shub'), 0, 1); eq(s.phase, 'load', 'locked'); ok(ev.some((e) => e.t === 'lock' && e.side === 0 && e.auto), 'an auto lock');
+  eq(s.fighters[0].god, 'shub', 'the highlight');
+  // The limit passes for one while the friend is hidden: unlocking then only changes the highlight.
+  const t = lobby();
+  steps(t, P('king', { locked: true }), R.AWAY, 200 * 60); eq(t.phase, 'pick', 'waits for the hidden player');
+  ok(R.readMatch(t, 0).friend.away && R.readMatch(t, 0).friend.secondsLeft === 90, 'their time waits');
+  steps(t, P('dagon'), 0, 60); eq(t.phase, 'pick', 'still waiting'); ok(t.pick[0].locked && t.pick[0].auto, 'locked again at once');
+  steps(t, P('dagon'), P('migo', { locked: true }), 1); eq(t.phase, 'load', 'back, and locked'); eq(t.fighters.map((f) => f.god).join(), 'dagon,migo', 'gods');
+});
+
+test('13h. loading: 15 s at most; it waits for a hidden player', () => {
+  const at = () => { const s = lobby(); steps(s, P(0, { locked: true }), P(1, { locked: true }), 1); return s; };
+  const s = at(); steps(s, R.LOADED, 0, 899); eq(s.phase, 'load', 'waiting'); steps(s, 0, 0, 1); eq(s.phase, 'fight', 'after 15 s');
+  const t = at(); steps(t, R.LOADED, R.LOADED - 1, 5); steps(t, 0, R.AWAY, 2000); eq(t.phase, 'load', 'hidden'); steps(t, 0, R.BACK, 1); eq(t.phase, 'load', 'back');
+  steps(t, 0, R.LOADED, 1); eq(t.phase, 'fight', 'loaded');
+  const u = lobby(); steps(u, 0, P(1, { locked: true }), 1); steps(u, 0, R.AWAY, 1);
+  steps(u, P(0, { locked: true }), 0, 10); eq(u.phase, 'pick', 'a hidden player\'s lock doesn\'t count'); steps(u, 0, R.BACK, 1); eq(u.phase, 'load', 'until they\'re back');
+});
+
+test('13i. leaving in each phase: 253 and 254 alternating for 8 frames, nothing less', () => {
+  const at = { pick: () => lobby(), load: () => { const s = lobby(); steps(s, P(0, { locked: true }), P(1, { locked: true }), 1); return s; }, fight: () => rules.init(3, ['a', 'b']) };
+  for (const [phase, make] of Object.entries(at)) for (const side of [0, 1]) for (const start of [0, 1]) {
+    const s = make(); eq(s.phase, phase, 'phase');
+    const go = (n) => { const evs = []; for (let i = 0; i < n; i++) evs.push(...rules.step(s, side ? [0, LEAVES(i + start)] : [LEAVES(i + start), 0], i)); return evs; };
+    go(7); eq(rules.winner(s), null, '7 frames'); steps(s, 0, 0, 1); steps(s, ...(side ? [0, 253] : [253, 0]), 20); eq(rules.winner(s), null, 'one held value isn\'t leaving');
+    steps(s, 0, 0, 1); const evs = go(8);
+    eq(rules.winner(s), 1 - side, `${phase}: the other side wins`); ok(evs.some((e) => e.t === 'left' && e.side === side), 'left event');
+    const sum = checksum(s); steps(s, 40, 80, 30); eq(checksum(s), sum, 'nothing moves after'); eq(R.readMatch(s, side).left + R.readMatch(s, 1 - side).left, 'youfriend', 'who left');
+  }
+  const s = lobby(); for (let i = 0; i < 8; i++) rules.step(s, [LEAVES(i), LEAVES(i)], i); eq(rules.winner(s), 'draw', 'both at once');
+});
+
+test('13j. the version sees every rule: rulesId is fresh (node tools/rules-id.mjs) and in the state', () => {
+  ok(readFileSync(join(ROOT, 'game/rules/version.js'), 'utf8') === versionFile(), 'out of date: run node tools/rules-id.mjs');
+  ok(versionFile().includes(`'${lobby().rulesId}'`), 'in the state');
+  const other = { ...rules, init: (a, b) => ({ ...rules.init(a, b), rulesId: 'another' }) };
+  ok(fingerprint(rules) === fingerprint(rules) && fingerprint(other) !== fingerprint(rules), 'the fingerprint follows it');
+  for (const v of [null, 'a', 'b']) ok(rules.checkPick(v), `pick ${v}`);
+  for (const v of ['c', 0, {}, [], 'cthulhu', undefined]) ok(!rules.checkPick(v), 'a pick refused');
+});
+
+// Two Netplay clients and a server's relay, in one thread, with a delay in frames.
+function wire(delay, seed = 7) {
+  const q = [], np = [0, 1].map((you) => {
+    const n = new Netplay({ server: 'ws://none', rules });
+    n.you = you; n.send = (m) => { if (m.t === 'in') q.push([net.f + delay, 1 - you, m]); };
+    n.receive({ t: 'start', seed, picks: [null, null] });
+    return n;
+  });
+  const net = { f: 0, np, sync() { while (q.length && q[0][0] <= net.f) { const [, to, m] = q.shift(); np[to].receive({ t: 'in', f: m.f, i: m.i }); } net.f++; } };
+  return net;
+}
+test('13k. two clients, 10 frames apart: the sender takes them through every phase, wrong guesses and all', () => {
+  const net = wire(10), senders = [R.createSender(), R.createSender()];
+  const all = [[], []]; let x = 5; const r = () => { x = (Math.imul(x, 1664525) + 1013904223) >>> 0; return x >>> 8; };
+  let raw = [0, 0];
+  for (let f = 0; f < 3000; f++) {
+    net.sync();
+    if (f % 5 === 0) raw = [r() & 0xfff, r() & 0xfff];
+    net.np.forEach((n, i) => {
+      const lock = f < 60 ? f % 20 < 10 : true; // locking and unlocking, across each other
+      senders[i].tick(n, { buttons: raw[i], pick: { god: i ? 'migo' : 'shub', color: 0, locked: i ? lock : !lock || f > 60, seen: false }, loaded: true, away: i === 1 && f > 30 && f < 50 });
+      all[i].push(...n.takeEvents());
+    });
+  }
+  eq(net.np.map((n) => n.state.phase).join(), 'fight,fight', 'both fighting');
+  const f = Math.floor((Math.min(...net.np.map((n) => n.confirmed())) - 5) / 60) * 60;
+  eq(checksum(net.np[0].snaps.get(f)), checksum(net.np[1].snaps.get(f)), `frame ${f}`);
+  ok(net.np[0].frame > 2500, 'it ran on'); eq(net.np[0].state.fighters.map((q) => q.god).join(), 'shub,migo', 'picks');
+  // One leaves; at "end" the other's copy may be behind: settle() catches it up.
+  senders[0].leave();
+  for (let i = 0; i < 30; i++) { net.sync(); senders[0].tick(net.np[0]); if (i < 14) senders[1].tick(net.np[1], {}); }
+  const b = net.np[1]; b.status = 'over'; ok(!senders[1].tick(b, {}), 'over: no more ticks');
+  R.settle(b, { frame: b.confirmed() });
+  eq(R.readMatch(b.state, 1).left, 'friend', 'settled'); eq(rules.winner(b.state), 1, 'winner');
+});
+
+test('13l. back into a match after five minutes: replayed in under 3 s, to the same state', () => {
+  const log = [[], []], F = 18000; let x = 3; const r = () => { x = (Math.imul(x, 1664525) + 1013904223) >>> 0; return x >>> 8; };
+  // A long one: rounds that nobody wins quickly (mostly moving), so the fight is still on.
+  const s = rules.init(21, ['a', 'b']); let a = 0, b = 0;
+  for (let f = 0; f < F; f++) {
+    if (f % 9 === 0) { a = r() % 9; b = r() % 9; if (f % 400 < 9) a += 9; }
+    log[0].push(a); log[1].push(b); rules.step(s, [a, b], f);
+  }
+  const n = new Netplay({ server: 'ws://none', rules }); n.you = 1; n.send = () => {};
+  const t0 = performance.now();
+  n.receive({ t: 'start', seed: 21, picks: ['a', 'b'], log: log.map(packInputs) });
+  const ms = performance.now() - t0;
+  ok(ms < 3000, `${ms.toFixed(0)} ms`); eq(checksum(n.snaps.get(n.frame)), checksum(n.state), 'its own copy');
+  eq(unpackInputs(packInputs(log[0])).join(), log[0].join(), 'the log'); eq(n.frame, F, 'frame'); eq(checksum(n.state), checksum(s), 'state');
+});
+
+test('13m. the CPU\'s memory is kept only with a CPU; Training can switch one on mid-match', () => {
+  const s = ready({ mode: 'training', timer: 0, p1: 'cthulhu', p2: 'dagon' });
+  run(s, [[B.RIGHT, 0, 200]]); eq(s.obs.length, 0, 'no CPU, no memory');
+  s.ai[1] = createAI(8, 8, 1);
+  let acted = 0; for (let i = 0; i < 600; i++) { step(s, 0, 0); if (s.f[1].act === 'move') acted++; }
+  ok(acted > 30, 'the CPU fights'); eq(s.obs.length, 32, 'with its memory');
+  s.ai[1] = null; step(s); eq(s.obs.length, 0, 'and forgets when switched off');
+});
+
+test('7. game/rules.js and game/rules/** use no DOM, window, fetch, Math.random, Date, performance or trig', () => {
   const bad = /\b(document|window|fetch|localStorage|navigator|requestAnimationFrame|setTimeout|setInterval|performance|Date)\b|Math\.(random|sin|cos|tan|asin|acos|atan|atan2|sinh|cosh|tanh|hypot)\b/;
   const files = [];
   const walk = (d) => { for (const n of readdirSync(d)) { const p = join(d, n); if (statSync(p).isDirectory()) walk(p); else if (/\.m?js$/.test(n)) files.push(p); } };
-  walk(join(ROOT, 'game/src/fight'));
-  ok(files.length >= 6, 'files found');
+  walk(join(ROOT, 'game/rules'));
+  files.push(join(ROOT, 'game/rules.js'));
+  ok(files.length >= 26, 'files found');
   for (const p of files) {
     const code = readFileSync(p, 'utf8').replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|[^:'"\\])\/\/.*$/gm, '$1');
     code.split('\n').forEach((line, i) => { const m = line.match(bad); if (m) throw new Error(`${p.slice(ROOT.length + 1)}:${i + 1} uses ${m[0]}`); });

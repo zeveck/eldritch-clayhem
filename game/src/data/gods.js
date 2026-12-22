@@ -1,7 +1,7 @@
 // data/gods.js: what the menus know about the cast and the stages (names,
 // epithets, style lines, difficulty stars, move names and one-line
 // descriptions, strikers, unlock rules, home stages). The fight rules live
-// in fight/moves/*.js; this file is only words and pictures for the screens.
+// in rules/moves/*.js; this file is only words and pictures for the screens.
 
 import TEXT from '../story-text.js';
 

@@ -12,3 +12,4 @@ node_modules/
 .nanogen-history/
 .audiogen-voices.json
 .vscode/
+.wrangler/

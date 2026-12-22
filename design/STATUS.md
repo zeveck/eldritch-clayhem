@@ -96,6 +96,6 @@ Plans page: yes (--no-confirm)
 - Measured: SMALL job. Sim is already one plain integer state at 60 Hz (0 floats in 101k random frames, 0.008 ms a step, 14.6 KB state of which 11 KB is the AI's `obs` ring, dropped online).
 - Needs CLOUDFLARE_WORKERS_TOKEN in .env before publishing (not set as of 2026-12-22); local build and test don't.
 - [x] Design (Online section) + one review round (19 findings, all settled; REVIEW_LOG.md)
-- [ ] Rules moved to game/rules/, game/rules.js, server/, bots pass
+- [x] Rules moved to game/rules/, game/rules.js, server/ (76 tests; lobby test 65 checks; local play + AI harness identical; lag 60 ms: 1.4–1.6% held). gamegen play-bot has a false failure race at `end` (settle() works around it in the game).
 - [ ] Online screens
 - [ ] Play-test (bots, lag, two tabs), review, README

@@ -5,7 +5,7 @@
 // match is over). Used by the temporary dev screen (?dev=fight); the real
 // pre-fight / results flow comes with the screens.
 
-import { createMatch, step, skipIntro } from '../fight/sim.js';
+import { createMatch, step, skipIntro } from '../../rules/sim.js';
 import { createFightRenderer } from '../render/fight.js';
 import { drawMoveList } from '../render/movelist.js';
 

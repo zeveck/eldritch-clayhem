@@ -25,11 +25,11 @@
 <div id="info"></div>
 <canvas id="c" width="1600" height="900"></canvas>
 <script type="module">
-// tools/boxes.html: plays each clip with its generated boxes (fight/data/<god>.boxes.js),
+// tools/boxes.html: plays each clip with its generated boxes (rules/data/<god>.boxes.js),
 // the move file's overrides, and a contact sheet of every active frame per god.
 // Serve the project root (python3 -m http.server) and open /tools/boxes.html.
 import { loadSprites, drawFrame } from '../game/src/render/sprites.js';
-import { getSet } from '../game/src/fight/roster.js';
+import { getSet } from '../game/rules/roster.js';
 
 const $ = (id) => document.getElementById(id);
 const cv = $('c'), ctx = cv.getContext('2d');

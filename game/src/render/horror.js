@@ -19,7 +19,7 @@ import { setSrc } from '../net.js';
 import { spritesFor, pointOf } from './sprites.js';
 import { loadProp as loadPropAtlas, drawPropAt } from './props.js';
 import { treated, drawTreated, wobble } from '../fx/treat.js';
-import { getSet } from '../fight/roster.js';
+import { getSet } from '../../rules/roster.js';
 import { godInfo } from '../data/gods.js';
 import SEQS from '../fight/horror/index.js';
 
