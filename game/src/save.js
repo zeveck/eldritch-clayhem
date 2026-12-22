@@ -10,6 +10,7 @@ const FRESH = () => ({
   endings: {},             // god → true (Gallery)
   horrorSeen: {},          // god → true (finisher may be skipped by its winner)
   tips: false,             // the first-fight tips were shown
+  onlineMad: false,        // maddened online once (the larger Snap Out plate was shown)
   howtoAsked: false,       // "How to Play first?" was asked
   storyDiff: 'normal',
   run: null,               // a Story / Ladder run in progress (modes.js), for "Resume"

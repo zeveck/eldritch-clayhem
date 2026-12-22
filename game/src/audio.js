@@ -159,6 +159,8 @@ export function createAudio() {
     voice(line) { return playUrl(voiceUrl(line), 'voice'); },
     preload(names) { loadAll(names.map(sfxUrl)); },
     preloadVoice(lines) { loadAll(lines.map(voiceUrl)); },
+    // Are these in (or known to be missing)? Online says "loaded" only then.
+    settled(names) { return names.every((n) => buffers.has(sfxUrl(n)) && !(buffers.get(sfxUrl(n)) instanceof Promise)); },
     // The menu sounds, before the first input (call once the title is up).
     warm() { return loadAll(UI_SFX.map(sfxUrl), 4); },
     // The fight paused: stop its sounds, keeping long ones' place; resumeFx() restarts those.

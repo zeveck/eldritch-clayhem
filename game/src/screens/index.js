@@ -6,6 +6,8 @@ import { howtoScreen, creditsScreen, galleryScreen } from './info.js';
 import { selectScreen } from './select.js';
 import { stageScreen, vsScreen, resultsScreen } from './match.js';
 import { cardsScreen } from './cards.js';
+import { onlineMenuScreen, joinScreen, roomScreen, waitScreen, problemScreen, onlinePickScreen, onlineVsScreen, onlineResultsScreen } from './online.js';
+import { onlineBattle } from './online-battle.js';
 
 export function createScreens(app) {
   return {
@@ -23,5 +25,15 @@ export function createScreens(app) {
     vs: (o) => vsScreen(app, o),
     results: (o) => resultsScreen(app, o),
     cards: (o) => cardsScreen(app, o),
+    // online play: online.js opens all but the first two
+    online: () => onlineMenuScreen(app),
+    onlineJoin: (o = {}) => joinScreen(app, o),
+    onlineRoom: () => roomScreen(app),
+    onlineWait: (o) => waitScreen(app, o),
+    onlineProblem: (o) => problemScreen(app, o),
+    onlinePick: () => onlinePickScreen(app),
+    onlineVs: (o) => onlineVsScreen(app, o),
+    onlineBattle: () => onlineBattle(app),
+    onlineResults: (o) => onlineResultsScreen(app, o),
   };
 }

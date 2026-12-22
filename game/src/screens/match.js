@@ -60,6 +60,8 @@ export function stageScreen(app, o) {
 
 // ── VS splash with loading ──
 // o: { p1, p2, stage, looks, labels: ['P1', 'CPU'], subtitle, quick (rematch: no wait), done() }
+// Online, o.online = { min, ready(), waiting }: this side is in after `min` frames at the
+// least (ready() is called every frame from then), and the match, not this screen, goes on.
 export function vsScreen(app, o) {
   const { ctx, nav, audio } = app;
   let t = 0, finished = false;
@@ -76,7 +78,8 @@ export function vsScreen(app, o) {
   const music = o.music || STAGES[o.stage]?.music;
   if (music) app.audio.preloadUrl(`assets/audio/music/music-${music}.mp3`);
   const g1 = godInfo(o.p1), g2 = godInfo(o.p2);
-  const loaded = () => S.every((x) => x.ready || x.failed) && stageOk;
+  const fightSounds = [...new Set([o.p1, o.p2])].flatMap((g) => ['sp1', 'sp2', 'sp3', 'bark', 'madness'].map((k) => `${g}-${k}`));
+  const loaded = () => S.every((x) => x.ready || x.failed) && stageOk && (!o.online || audio.settled(fightSounds));
   const progress = () => (S.filter((x) => x.ready || x.failed).length + (stageOk ? 1 : 0)) / 3;
   return {
     name: 'vs',
@@ -90,6 +93,7 @@ export function vsScreen(app, o) {
     update() {
       t++;
       if (t === 55 && g2.voice) audio.voice(`name-${g2.voice}`);
+      if (o.online) { if (loaded() && t >= o.online.min) o.online.ready(); return; }
       if (finished) return;
       const skip = loaded() && t > 20 && (nav.events.some((e) => e.a === 'confirm' || e.a === 'any' && e.pad !== undefined) || nav.mouse.clicked);
       if (loaded() && (t >= (o.quick ? 1 : 90) || skip)) { finished = true; o.done(); }
@@ -101,6 +105,7 @@ export function vsScreen(app, o) {
       ctx.save();
       ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(700, 0); ctx.lineTo(580, 720); ctx.lineTo(0, 720); ctx.closePath(); ctx.clip();
       ctx.fillStyle = '#1d3a33'; ctx.fillRect(0, 0, 1280, 720);
+      if (o.online && o.looks?.[0]) ctx.filter = 'hue-rotate(150deg) saturate(1.25)';
       contain(ctx, portraitUrl(o.p1), -40 - (1 - slide) * 400, 104, 620, 620); // (runs off the bottom: the busts end in a cut)
       ctx.restore();
       ctx.save();
@@ -130,7 +135,7 @@ export function vsScreen(app, o) {
       ctx.fillStyle = '#d9a06a'; ctx.beginPath(); ctx.ellipse(tx, 624, 16, 20, -0.3, 0, Math.PI * 2); ctx.fill();
       ctx.strokeStyle = 'rgba(120,70,40,0.6)'; ctx.lineWidth = 1.5;
       for (let k = 0; k < 4; k++) { ctx.beginPath(); ctx.ellipse(tx, 624, 4 + k * 3, 5 + k * 3.5, -0.3, 0.3, 2.8); ctx.stroke(); }
-      text(ctx, loaded() && t > 20 ? 'Ready' : 'Loading…', 640, 672, { font: FONT(17, 600), color: PAL.dim, align: 'center' });
+      text(ctx, loaded() && t > 20 ? (o.online ? o.online.waiting : 'Ready') : 'Loading…', 640, 672, { font: FONT(17, 600), color: PAL.dim, align: 'center' });
     },
     sub: () => ({ loaded: loaded(), progress: progress() }),
   };
@@ -138,6 +143,8 @@ export function vsScreen(app, o) {
 
 // ── results ──
 // o: { gods: [g1, g2], looks, winner (0/1/null), labels, quote?, title?, buttons: [{ label, pick }], stage, perfect }
+// Online also: note (why it ended, under the title), drawText (instead of "Nobody kept their
+// mind."), and live(items) → { score, status }: called every frame, it may change the buttons.
 export function resultsScreen(app, o) {
   const { ctx, nav, audio } = app;
   let t = 0;
@@ -150,10 +157,15 @@ export function resultsScreen(app, o) {
   const quote = o.quote ?? (gw ? pickQuote(gw, o.gods[1 - w]) : '');
   app.music(o.music || (draw ? 'defeat' : o.humanLost ? 'defeat' : 'victory'));
   const puddle = loadProp('puddle');
+  let live = o.live ? o.live(menu.items) : null;
   return {
     name: 'results',
     update() {
       t++;
+      if (o.live) {
+        live = o.live(menu.items);
+        if (menu.items[menu.focus].disabled) menu.move(1);
+      }
       if (t < 30) return;
       const pick = menu.update(nav);
       if (pick && pick !== 'back') { audio.play('menu-confirm'); pick.pick(); }
@@ -163,10 +175,11 @@ export function resultsScreen(app, o) {
       if (!cover(ctx, `assets/bg/stage-${o.stage || 'rlyeh'}.jpg`, 0, 0, 1280, 720)) backdrop(ctx, t);
       shade(ctx, 0.55);
       if (draw) {
-        text(ctx, 'DRAW', 640, 150, { font: TITLE(110), color: PAL.yellow, align: 'center', stroke: PAL.abyss, lw: 12 });
+        text(ctx, o.title || 'DRAW', 640, 150, { font: TITLE(110), color: PAL.yellow, align: 'center', stroke: PAL.abyss, lw: 12 });
         contain(ctx, portraitUrl(o.gods[0]), 140, 170, 360, 360);
         ctx.save(); ctx.translate(1280, 0); ctx.scale(-1, 1); contain(ctx, portraitUrl(o.gods[1]), 140, 170, 360, 360); ctx.restore();
-        text(ctx, 'Nobody kept their mind.', 640, 380, { font: FONT(28, 600), align: 'center', stroke: PAL.abyss, lw: 6 });
+        if (o.note) text(ctx, o.note, 640, 206, { font: FONT(26, 700), color: PAL.bone, align: 'center', stroke: PAL.abyss, lw: 6 });
+        text(ctx, o.drawText ?? 'Nobody kept their mind.', 640, 380, { font: FONT(28, 600), align: 'center', stroke: PAL.abyss, lw: 6 });
       } else {
         // the winner, large, its victory loop
         const S = spritesFor(gw, o.looks?.[w]);
@@ -205,6 +218,7 @@ export function resultsScreen(app, o) {
         text(ctx, godInfo(gl).name, lx, ly + 54, { font: FONT(20, 600), color: PAL.dim, align: 'center', stroke: PAL.abyss, lw: 5 });
         // title + quote
         text(ctx, o.title || `${godInfo(gw).name} wins`, 640, 100, { font: TITLE(76), color: PAL.yellow, align: 'center', stroke: PAL.abyss, lw: 10, maxW: 1200 });
+        if (o.note) text(ctx, o.note, 640, 146, { font: FONT(26, 700), color: PAL.bone, align: 'center', stroke: PAL.abyss, lw: 6 });
         if (o.perfect) text(ctx, 'Flawless sanity!', 640, 146, { font: FONT(26, 700), color: PAL.green, align: 'center', stroke: PAL.abyss, lw: 6 });
         // the box fits its text (lines up to 460 wide), centred over the loser's column
         const ql = wrap(ctx, `“${quote}”`, 460, FONT(25, 500));
@@ -214,6 +228,8 @@ export function resultsScreen(app, o) {
       }
       if (t >= 30) {
         menu.draw(ctx);
+        if (live?.score) text(ctx, live.score, 640, 638, { font: FONT(25, 700), color: PAL.yellow, align: 'center', stroke: PAL.abyss, lw: 6 });
+        if (live?.status) text(ctx, live.status, 640, 668, { font: FONT(21, 600), color: PAL.green, align: 'center', stroke: PAL.abyss, lw: 6 });
         prompts(ctx, [[nav.glyph('confirm'), 'Select']], 640, FOOT, { h: 24 });
       }
     },

@@ -5,6 +5,9 @@
 // the right. Each player moves their own cursor with their own device.
 // Throw toggles the P2 colour; Snap Out opens the Move List (again, or Back, closes it).
 // o: { kind: '1p' | 'cpu' | '2p' | 'training', title, done([g1, g2], looks), back(), allowLocked }
+// Online (screens/online.js): kind 'online' and o.online = { you (this player's side),
+// read() → { you, friend } as rules.js readMatch gives them, change({ god, color, locked }), line() }.
+// The cursor is yours only; the friend's side shows what the match says, and the match goes on by itself.
 
 import { ORDER, godInfo, portraitUrl } from '../data/gods.js';
 import { PAL, FONT, TITLE, backdrop, clay, text, para, stars, prompts, contain, rr, img, shade, keycap, padGlyph, FOOT } from '../ui/kit.js';
@@ -20,6 +23,7 @@ export function selectScreen(app, o) {
   const { ctx, nav, audio, input, save } = app;
   let t = 0;
   const two = o.kind === '2p';
+  const net = o.online || null;
   const versusPick = two || o.kind === 'cpu'; // "Open all fighters" is for Versus (both kinds)
   // cursors: index into ORDER; picks: god or null; looks
   const cur = [0, two ? 2 : 0];
@@ -30,13 +34,30 @@ export function selectScreen(app, o) {
   let movesDev = 'any';
   let moves = null, movesFor = 0;
   let doneT = 0;
+  let friend = null; // online: how the friend's picking stands
+  if (net) {
+    const r = net.read().you;
+    cur[net.you] = Math.max(0, ORDER.indexOf(r.god)); look[net.you] = r.color ? 'p2' : null; pick[net.you] = r.locked ? r.god : null;
+    cur[1 - net.you] = -1;
+  }
+  const tell = () => net?.change({ god: ORDER[cur[net.you]], color: look[net.you] ? 1 : 0, locked: !!pick[net.you] });
+  // The friend's side, and a lock the time limit made, come from the match.
+  function readNet() {
+    const r = net.read(), i = 1 - net.you;
+    if (r.friend.locked && !pick[i]) audio.play('menu-confirm');
+    friend = r.friend;
+    cur[i] = friend.chosen ? ORDER.indexOf(friend.god) : -1;
+    pick[i] = friend.locked ? friend.god : null; look[i] = friend.color ? 'p2' : null;
+    if (r.you.auto) { cur[net.you] = ORDER.indexOf(r.you.god); pick[net.you] = r.you.god; look[net.you] = r.you.color ? 'p2' : null; }
+  }
+  if (net) readNet();
   app.music('select');
 
   const openGod = (g) => app.available(g) && (save.isUnlocked(g) || o.allowLocked || (versusPick && save.settings.openAll));
   const devOf = (p) => (two ? input.players[p].device : 'any');
-  const who = (p) => (o.kind === 'cpu' && p === 1 ? 'CPU' : o.kind === 'training' && p === 1 ? 'Dummy' : `P${p + 1}`);
+  const who = (p) => (net ? (p === net.you ? 'You' : 'Friend') : o.kind === 'cpu' && p === 1 ? 'CPU' : o.kind === 'training' && p === 1 ? 'Dummy' : `P${p + 1}`);
   const firstKb = () => Math.max(0, [0, 1].find((p) => input.players[p].device.startsWith('kb:')) ?? 0);
-  const activeP = () => (two ? null : stage2 ? 1 : 0);
+  const activeP = () => (net ? net.you : two ? null : stage2 ? 1 : 0);
 
   function move(p, dx, dy) {
     const c = cur[p], x = c % 3, y = Math.floor(c / 3);
@@ -47,17 +68,18 @@ export function selectScreen(app, o) {
     const g = ORDER[cur[p]];
     if (!openGod(g)) { audio.play('menu-back'); return; }
     pick[p] = g;
-    if (pick[0] && pick[1] && pick[0] === pick[1] && !look[1] && !look[0]) look[1] = 'p2';
+    if (!net && pick[0] && pick[1] && pick[0] === pick[1] && !look[1] && !look[0]) look[1] = 'p2';
     audio.play('menu-confirm');
     const v = godInfo(g).voice; if (v) audio.voice(`name-${v}`);
-    if (!two && p === 0 && o.kind !== '1p') { stage2 = true; cur[1] = cur[0] === 0 ? 1 : 0; if (o.preset?.[1]) cur[1] = ORDER.indexOf(o.preset[1]); }
+    if (!net && !two && p === 0 && o.kind !== '1p') { stage2 = true; cur[1] = cur[0] === 0 ? 1 : 0; if (o.preset?.[1]) cur[1] = ORDER.indexOf(o.preset[1]); }
   }
   function back(p) {
     if (pick[p]) { pick[p] = null; audio.play('menu-back'); return; }
-    if (!two && p === 1) { stage2 = false; pick[0] = null; audio.play('menu-back'); return; }
+    if (!net && !two && p === 1) { stage2 = false; pick[0] = null; audio.play('menu-back'); return; }
     if (!two || p === 0 || !pick[0]) { audio.play('menu-back'); o.back?.(); }
   }
   function finished() {
+    if (net) return false; // (the match says when)
     if (o.kind === '1p') return !!pick[0];
     return !!pick[0] && !!pick[1];
   }
@@ -66,6 +88,7 @@ export function selectScreen(app, o) {
     name: 'select',
     update() {
       t++;
+      if (net) readNet();
       if (moves) {
         // Snap Out again (or Back) closes it, as Back closes the pause Move List.
         const again = nav.events.some((e) => e.a === 'snap' && nav.from(e, movesDev));
@@ -97,6 +120,7 @@ export function selectScreen(app, o) {
         if (ms.clicked && inside(ms.clicked.x, ms.clicked.y) && !pick[mp]) { cur[mp] = i; confirm(mp); }
       }
       if (ms.clicked && ms.clicked.y > 660 && ms.clicked.x < 300) back(mp);
+      tell();
       // Snap Out: the Move List of the hovered god (Snap Out again or Back closes it)
       for (const e of nav.events) {
         if (e.a !== 'snap' || moves) continue;
@@ -113,13 +137,17 @@ export function selectScreen(app, o) {
     render() {
       backdrop(ctx, t);
       text(ctx, o.title || 'Choose your god', 640, 82, { font: TITLE(60), color: PAL.yellow, align: 'center', stroke: PAL.abyss, lw: 8 });
-      if (!two && o.kind !== '1p') text(ctx, stage2 ? (o.kind === 'training' ? 'Now choose the dummy' : 'Now choose your opponent') : 'Choose your god', 640, 122, { font: FONT(22, 600), color: COLS[stage2 ? 1 : 0], align: 'center' });
+      if (net) {
+        const l = net.line();
+        if (l) text(ctx, l.text, 640, 124, { font: FONT(l.big ? 30 : 22, l.big ? 700 : 600), color: l.big ? PAL.yellow : PAL.green, align: 'center', stroke: PAL.abyss, lw: 6 });
+      } else if (!two && o.kind !== '1p') text(ctx, stage2 ? (o.kind === 'training' ? 'Now choose the dummy' : 'Now choose your opponent') : 'Choose your god', 640, 122, { font: FONT(22, 600), color: COLS[stage2 ? 1 : 0], align: 'center' });
       // grid
       for (let i = 0; i < 9; i++) drawCell(i);
       // side panels
-      const show = [0, 1].filter((p) => two || o.kind !== '1p' ? (p === 0 || stage2 || two) : p === 0);
+      const show = net ? [0, 1] : [0, 1].filter((p) => two || o.kind !== '1p' ? (p === 0 || stage2 || two) : p === 0);
       for (const p of show) drawSide(p);
       if (o.kind === '1p') drawInfo(ORDER[cur[0]]);
+      if (net) drawControls();
       // prompts
       const p = two ? 0 : activeP();
       if (two) {
@@ -130,7 +158,7 @@ export function selectScreen(app, o) {
         }
         text(ctx, 'Each player moves their own cursor', 640, 600, { font: FONT(17, 500), color: PAL.dim, align: 'center' });
       } else {
-        const items = [[nav.glyph('confirm'), 'Choose'], [nav.glyph('back'), 'Back']];
+        const items = net && pick[net.you] ? [[nav.glyph('back'), 'Change']] : [[nav.glyph('confirm'), net ? 'Lock in' : 'Choose'], [nav.glyph('back'), net ? 'Leave' : 'Back']];
         items.push([glyphFor(input, nav, 0, 'throw'), 'Colour'], [glyphFor(input, nav, 0, 'snap'), 'Move List']);
         prompts(ctx, items, 640, FOOT, { h: 24 });
       }
@@ -167,7 +195,7 @@ export function selectScreen(app, o) {
       ctx.beginPath(); for (let k = 0; k < 10; k++) { const r = k % 2 ? 6 : 13, a = -Math.PI / 2 + (k * Math.PI) / 5; ctx.lineTo(Math.cos(a) * r, Math.sin(a) * r); } ctx.closePath(); ctx.stroke(); ctx.fill(); ctx.restore();
     }
     // cursors
-    const ps = [0, 1].filter((p) => cur[p] === i && (two || p === activeP() || pick[p]));
+    const ps = [0, 1].filter((p) => cur[p] === i && (two || net || p === activeP() || pick[p]));
     ps.forEach((p, k) => {
       ctx.save(); ctx.lineWidth = 5; ctx.strokeStyle = COLS[p];
       if (pick[p]) { ctx.shadowColor = COLS[p]; ctx.shadowBlur = 16; }
@@ -218,7 +246,32 @@ export function selectScreen(app, o) {
     text(ctx, 'Madness', 910, y, { font: FONT(15, 600), color: PAL.dim }); text(ctx, `${gi.madness[0]} (${gi.madness[1]}°)`, 1000, y, { font: FONT(16, 600), color: '#e0a0f0', maxW: 245 }); y += 24;
     text(ctx, 'Horror', 910, y, { font: FONT(15, 600), color: PAL.dim }); text(ctx, gi.horror, 1000, y, { font: FONT(16, 600), color: PAL.yellow, maxW: 245 });
   }
+  // Online: a friend by link may never have seen the controls.
+  function drawControls() {
+    const G = (a) => glyphFor(input, nav, 0, a);
+    const back = net.you === 0 ? 'left' : 'right';
+    const dir = (a) => (G('up').key ? { key: input.controls.solo.keys(a)[0] } : { pad: a === 'left' ? 14 : 15, fam: G('up').fam });
+    clay(ctx, 414, 572, 452, 104, { fill: 'rgba(18,14,34,0.72)', r: 16, lw: 3 });
+    const cells = [
+      [[dir('left'), dir('right')], 'Move'], [[G('light')], 'Light'], [[G('eldritch')], 'Eldritch'],
+      [[dir(back)], 'Block (hold)'], [[G('medium')], 'Medium'], [[G('madness')], 'Madness'],
+      [[G('throw')], 'Throw'], [[G('heavy')], 'Heavy'], [[G('snap')], 'Snap Out'],
+    ];
+    const col = [428, 592, 722];
+    cells.forEach(([gl, words], i) => {
+      let x = col[i % 3]; const y = 580 + Math.floor(i / 3) * 31;
+      for (const g of gl) x += (g.key ? keycap(ctx, g.key, x, y, 25) : padGlyph(ctx, g.fam, g.pad, x, y, 25)) + 4;
+      text(ctx, words, x + 4, y + 18, { font: FONT(16, 600), color: PAL.bone });
+    });
+  }
   function drawSide(p) {
+    if (net && cur[p] < 0) { // the friend hasn't looked at a god yet
+      const cx = p === 0 ? 205 : 1075;
+      clay(ctx, cx - 185, 150, 370, 408, { fill: 'rgba(18,14,34,0.6)', r: 22, lw: 3 });
+      text(ctx, who(p), cx - 165, 184, { font: FONT(22, 700), color: COLS[p] });
+      text(ctx, friend.away ? 'In another tab…' : 'Choosing…', cx, 360, { font: FONT(26, 600), color: PAL.dim, align: 'center' });
+      return;
+    }
     const g = ORDER[cur[p]];
     const gi = godInfo(g);
     const cx = p === 0 ? 205 : 1075;
@@ -226,6 +279,7 @@ export function selectScreen(app, o) {
     clay(ctx, cx - 185, 150, 370, 408, { fill: 'rgba(18,14,34,0.6)', r: 22, lw: 3, edge: pick[p] ? COLS[p] : 'rgba(14,10,26,0.9)' });
     text(ctx, who(p), cx - 165, 184, { font: FONT(22, 700), color: COLS[p] });
     if (pick[p]) text(ctx, 'Ready', cx + 165, 184, { font: FONT(20, 700), color: PAL.yellow, align: 'right' });
+    else if (net && p !== net.you) text(ctx, friend.countdown !== null ? `Locking in ${friend.countdown}` : friend.away ? 'In another tab…' : 'Choosing…', cx + 165, 184, { font: FONT(18, 600), color: friend.countdown !== null ? PAL.yellow : PAL.dim, align: 'right' });
     if (!unlocked) {
       text(ctx, 'Sealed', cx, 330, { font: TITLE(56), color: PAL.yellow, align: 'center' });
       para(ctx, gi.unlock?.hint || 'Finish Story mode to open.', cx - 160, 380, 320, { font: FONT(21, 500), align: 'center', lh: 28 });

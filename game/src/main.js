@@ -23,6 +23,7 @@ import { loadPreview } from './ui/preview.js';
 import { heldSprites } from './render/sprites.js';
 import { createScreens } from './screens/index.js';
 import { createModes } from './modes.js';
+import { createOnline } from './online.js';
 
 const q = new URLSearchParams(location.search);
 const scene = document.getElementById('scene');
@@ -150,6 +151,7 @@ function preloadMenus() {
 
 app.screens = createScreens(app);
 app.modes = createModes(app);
+app.online = createOnline(app);
 
 // ── loop ──
 const loop = createLoop({
@@ -157,6 +159,7 @@ const loop = createLoop({
     app.t++;
     nav.update();
     if (audio.ready && wantMusic !== audio.state().music) audio.music(wantMusic);
+    app.online.update();
     top().update();
   },
   render() {
@@ -181,7 +184,7 @@ addEventListener('keydown', (e) => {
   if (e.code === 'F2') { e.preventDefault(); top()?.toggleBoxes?.(); }
 });
 document.addEventListener('visibilitychange', () => {
-  if (document.hidden && top()?.state && !top().paused) top().system?.('pause', 0);
+  if (document.hidden && !top()?.online && top()?.state && !top().paused) top().system?.('pause', 0);
 });
 addEventListener('blur', () => { if (top()?.state && !top().paused && top().name === 'battle') top().system?.('pause', 0); });
 
@@ -222,7 +225,7 @@ const titleArtReady = Promise.race([
 titleArtReady.then(() => { preloadMenus(); audio.warm(); }); // the menu sounds decode before the first key, so the title's confirm is heard
 Promise.all([fontsReady, titleArtReady, document.fonts?.ready]).then(() => {
   if (q.get('dev') === 'fight') devFight({});
-  else app.go(app.screens.title(), { wipe: false });
+  else if (!app.online.resume()) app.go(app.screens.title(), { wipe: false }); // (a reload in an online room goes back to it)
   loop.start();
   scene.focus();
   document.getElementById('boot')?.remove();
@@ -232,15 +235,16 @@ Promise.all([fontsReady, titleArtReady, document.fonts?.ready]).then(() => {
 window.gameReport?.setup({
   game: 'Eldritch Clayhem', key: 'ecl', visibility: 'on',
   state: () => window.__game.state(),
-  pause: () => { const s = top(); if (s?.state && !s.paused) s.system?.('pause', 0); },
+  pause: () => { const s = top(); if (!s?.online && s?.state && !s.paused) s.system?.('pause', 0); },
   grab: () => new Promise((r) => scene.toBlob(r, 'image/png')),
   releaseAll: () => { nav.clearHeld(); input.endFrame(); },
 });
 // The desktop-only notice for touch-only devices (web-target.md).
+const invitedTo = app.online.invited(); // a link to a friend's room: the notice says where to open it, each time
 window.otherDevices?.show?.({
-  kind: 'desktop-only', key: 'ecl',
-  heading: 'Made for a computer',
-  text: 'Eldritch Clayhem is a fighting game for a keyboard or controllers. With touch alone you can look around the menus, but the fights can\'t be played.',
+  kind: 'desktop-only', key: invitedTo ? `ecl-room-${invitedTo}` : 'ecl',
+  heading: invitedTo ? 'Your friend is waiting!' : 'Made for a computer',
+  text: invitedTo ? `Open this link on a computer, or type ${invitedTo} there. The fights need a keyboard or a controller.` : 'Eldritch Clayhem is a fighting game for a keyboard or controllers. With touch alone you can look around the menus, but the fights can\'t be played.',
   main: 'Send link to yourself', quiet: 'Look around anyway',
   copied: 'Link copied — open it on your computer', shared: 'Link sent — open it on your computer',
   onClose: () => audio.unlock(),
@@ -282,6 +286,10 @@ window.__game = {
   frames: () => frameLog.slice(),
   held: () => heldSprites(), // fight atlases and looks held now (memory checks)
   audioState: () => audio.state(),
+  // Online play: how the connection stands, and (for tests) the match as it is read by the screens.
+  online: () => app.online.debug(),
+  onlineMatch: () => app.online.debugMatch(),
+  dropOnline: () => app.online.drop(), // tests: cuts the connection, as a network would
   buttons: () => (top().buttons ? top().buttons() : []),
   save: () => JSON.parse(JSON.stringify(save.data)),
   available: () => ORDER.filter((g) => app.available(g)),

@@ -501,6 +501,9 @@ export function createHorrorPlayer(ctx, { gods = [], audio = null } = {}) {
       if (/-horror$/.test(name)) bed = src;
     }
   }
+  // First seen well into it (a page back in an online match): its cues go on from there.
+  const joinAt = (h) => (h.t > 20 ? h.t - 1 : -1);
+  function joinBed(cue, t) { if (audio && cue && cue[0] <= t) bed = audio.play(cue[1], { offset: (t - cue[0]) / 60 }); }
   function stopBed() { if (bed) { try { bed.stop(); } catch {} bed = null; } }
 
   // ── public ──
@@ -512,7 +515,8 @@ export function createHorrorPlayer(ctx, { gods = [], audio = null } = {}) {
     prepare,
     // Called every rendered frame by render/fight.js.
     // mode: 'horror' (s.horror), 'cine' (s.cine), or null; returns true if it drew.
-    draw(s, { looks = null, effects = 'full' } = {}) {
+    // own: online, the side this page plays (the skip hint is only for the one who can)
+    draw(s, { looks = null, effects = 'full', own } = {}) {
       if (s.freeze?.t > 0 && s.freeze.kind === 'horror') {
         // the super freeze (36f) before a Horror: load its sounds, bake its victim treatments
         preloadAudio();
@@ -524,13 +528,13 @@ export function createHorrorPlayer(ctx, { gods = [], audio = null } = {}) {
       if (s.horror) {
         const h = s.horror;
         const key = `L${s.round.n}:${h.caster}:${s.frame - h.t}`;
-        if (key !== lastKey) { lastKey = key; lastT = -1; cur = sceneOf(s, h, looks); queueBakes(cur); stopBed(); }
+        if (key !== lastKey) { lastKey = key; lastT = joinAt(h); cur = sceneOf(s, h, looks); queueBakes(cur); stopBed(); if (lastT >= 0) joinBed((cur.q.sfx || []).find(([, n]) => /-horror$/.test(n)), lastT); }
         const sc = cur;
         bakeSome(sc, h.t < 20 ? 6 : 2);
         cues(sc.q.sfx || [], lastT, h.t);
         lastT = h.t;
         drawScene(sc, Math.min(h.t, h.len - 1), sc.q.layers, eff);
-        if (sc.skip && h.t > 10 && h.t < h.len - 20) {
+        if (sc.skip && (own === undefined || own === h.caster) && h.t > 10 && h.t < h.len - 20) {
           ctx.save(); ctx.font = FONT(18, 600); ctx.textAlign = 'right'; ctx.fillStyle = 'rgba(239,227,200,0.8)';
           ctx.fillText('Attack: skip', 1260, 704); ctx.restore();
         }
@@ -541,7 +545,8 @@ export function createHorrorPlayer(ctx, { gods = [], audio = null } = {}) {
         // the Horror just ended: skipped (jumped to the end) or played out
         if (lastT < held.len - 3) {
           stopBed();
-          const sting = (held.sc.q.sfx || []).find(([, n]) => n === 'horror-sting');
+          // (online, a replay can take a Horror back: no KO, no sting)
+          const sting = s.round.phase !== 'ko' && s.round.phase !== 'over' ? [-1] : (held.sc.q.sfx || []).find(([, n]) => n === 'horror-sting');
           if (audio && (!sting || sting[0] > lastT)) audio.play('horror-sting');
         }
         lastT = -1;
@@ -555,7 +560,8 @@ export function createHorrorPlayer(ctx, { gods = [], audio = null } = {}) {
         const c = s.cine;
         const key = `C${s.round.n}:${c.caster}:${s.frame - c.t}`;
         if (key !== lastKey) {
-          lastKey = key; lastT = -1; cur = sceneOf(s, c, looks); queueBakes(cur);
+          lastKey = key; lastT = joinAt(c); cur = sceneOf(s, c, looks); queueBakes(cur);
+          if (lastT >= 0) { stopBed(); if (lastT < 78) joinBed([0, `${cur.caster.god}-horror`], lastT); }
           cur.cineLayers = cineLayers(cur.q);
         }
         const sc = cur;

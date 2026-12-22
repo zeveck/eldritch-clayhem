@@ -225,3 +225,25 @@ Status here: items 1 and 4 are in place and tested; 2–6 are for the online ste
     gap: at `end`, `np.state` may be up to 2 frames short. It should catch up before emitting `end`.
 59. **wrangler dev on a slow mount** (a Windows drive in WSL) pushed pings to 60–870 ms: `--persist-to` a /tmp folder
     fixes it.
+
+### To decide once online play has landed: what to file in zeveck/gamegen
+
+(Agreed 2026-12-22: file nothing until the feature is live; keep notes here. Checked that day: nothing already filed.)
+- Candidate A: no here / ready / left messages, and no deliberate leave (notes 49, 50).
+- Candidate B: `end` can arrive before the client's last frames; the `play` bot fails falsely (note 58).
+- Candidate C, smaller ones together: bots ignore testPicks (51), 120-frame fingerprint (52), Reload doesn't update (53),
+  hidden maker (54), seats in sessionStorage (55), which events to hold (56), CPU memory in the state (57),
+  wrangler on a slow mount (59).
+60. **Testing a truly hidden tab:** Playwright keeps every tab visible and focused (focus emulation), so a background tab
+    never hides, headless or headed, and turning the emulation off from a second CDP session doesn't help. Good for
+    playing both sides at once; for the hidden case, start Chromium yourself (Xvfb, `--remote-debugging-port`), drive it
+    with plain CDP, give each player their own window, and hide one behind an empty tab. online.md, "Play-testing it",
+    should say both.
+61. **`np.quality` flickers:** one held frame says "slow" and the next good one "good". The game smooths it itself
+    (8 held frames in the last 90, or a ping over 250 ms).
+62. **Nothing is emitted when the connection drops after a match:** the results screen has to look at `np.ws` itself
+    before a rematch, and `rejoin()` then repeats `end`, which the game must ignore.
+63. **A published copy with no server filled in** would try `new WebSocket('ONLINE_SERVER/new')`, a relative address on
+    the game's own site in current browsers. serverAddress() could return null for an unfilled placeholder.
+64. **A duplicated tab** copies sessionStorage, and with it the seat: the two tabs would take turns throwing each other
+    out. A Web Lock per seat stops it; netplay.js could do that for every game.

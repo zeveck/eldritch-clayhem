@@ -906,9 +906,14 @@ export function createFightRenderer(ctx, { label = () => '', stageUrl = 'assets/
       if (i === 0) ctx.fillRect(x, y, wHp, H); else ctx.fillRect(x + W - wHp, y, wHp, H);
       // Name.
       ctx.font = FONT(20); ctx.fillStyle = PAL.bone; ctx.textAlign = i === 0 ? 'left' : 'right';
-      const name = godName(f) + (R.names?.[i] ? `  (${R.names[i]})` : s.ai[i] ? `  (CPU Lv ${s.ai[i].level})` : `  (P${i + 1})`);
+      // Online (screens/online-battle.js) R.tags says whose it is, on a line under the god's name.
+      const name = godName(f) + (R.tags ? '' : R.names?.[i] ? `  (${R.names[i]})` : s.ai[i] ? `  (CPU Lv ${s.ai[i].level})` : `  (P${i + 1})`);
       ctx.lineWidth = 4; ctx.strokeStyle = 'rgba(27,21,48,0.85)'; ctx.strokeText(name, i === 0 ? x : x + W, y + H + 26);
       ctx.fillText(name, i === 0 ? x : x + W, y + H + 26);
+      if (R.tags) {
+        ctx.font = FONT(17); ctx.fillStyle = R.own === i ? PAL.yellow : c.ui;
+        ctx.strokeText(R.tags[i], i === 0 ? x : x + W, y + H + 47); ctx.fillText(R.tags[i], i === 0 ? x : x + W, y + H + 47);
+      }
       ctx.textAlign = 'left';
       // Round pips.
       const need = Math.floor(s.cfg.rounds / 2) + 1;
@@ -968,9 +973,10 @@ export function createFightRenderer(ctx, { label = () => '', stageUrl = 'assets/
     }
     // Ready prompts (the first 3 times each per session).
     const lvl = full ? 100 : half ? 50 : 0;
-    if (lvl && R.lastDread[i] < lvl) { R.shown[i][lvl] = 240; R.prompts[lvl]++; }
+    const mine = R.own === undefined || R.own === i; // online, prompts are for your own side only
+    if (lvl && R.lastDread[i] < lvl && mine) { R.shown[i][lvl] = 240; R.prompts[lvl]++; }
     R.lastDread[i] = lvl;
-    if (lvl && R.shown[i][lvl] > 0 && R.prompts[lvl] <= 3 && !s.ai[i]) {
+    if (lvl && R.shown[i][lvl] > 0 && R.prompts[lvl] <= 3 && !s.ai[i] && mine) {
       R.shown[i][lvl]--;
       const px = i === 0 ? x : x + W - 230, py = y - 66;
       panel(px, py, 230, 34);
@@ -986,7 +992,8 @@ export function createFightRenderer(ctx, { label = () => '', stageUrl = 'assets/
   function compass(s, f, i) {
     const cx = i === 0 ? 150 : 1130, cy = 180, R0 = 48;
     const warn = f.mad.warn && R.frame % 10 < 5;
-    panel(cx - 70, cy - 70, 140, 182, warn ? 'rgba(90,30,60,0.9)' : 'rgba(27,21,48,0.85)');
+    const plate = R.own === undefined || R.own === i; // online, the friend's compass has no Snap Out plate
+    panel(cx - 70, cy - 70, 140, plate ? 182 : 154, warn ? 'rgba(90,30,60,0.9)' : 'rgba(27,21,48,0.85)');
     ctx.strokeStyle = 'rgba(239,227,200,0.25)'; ctx.lineWidth = 6;
     ctx.beginPath(); ctx.arc(cx, cy, R0 + 8, 0, Math.PI * 2); ctx.stroke();
     ctx.strokeStyle = COL[1 - i].light; ctx.lineWidth = 6;
@@ -1004,6 +1011,7 @@ export function createFightRenderer(ctx, { label = () => '', stageUrl = 'assets/
     ctx.font = FONT(13); ctx.fillStyle = PAL.bone; ctx.textAlign = 'center';
     ctx.fillText(`Maddened ${f.mad.angle}°`, cx, cy + R0 + 30);
     ctx.textAlign = 'left';
+    if (!plate || R.plate?.(i, cx, cy + R0 + 40)) return; // (R.plate: drawn another way by the screen)
     // Snap Out plate with the player's own key.
     const k = label(i, 'snap') || 'Snap';
     ctx.font = FONT(15);
@@ -1052,7 +1060,26 @@ export function createFightRenderer(ctx, { label = () => '', stageUrl = 'assets/
     ctx.restore();
   }
 
-  function announcer(s) {
+  // Online: an arrow with "You" over your own fighter (R.marker = its side).
+  function youMarker(s) {
+    const f = s.f[R.marker];
+    if (!f) return;
+    let top = Infinity;
+    for (const b of boxesFor(f).hurt) top = Math.min(top, rectOf(f, b)[1]);
+    if (!Number.isFinite(top)) top = sy(f.y) - 200 * cam.z;
+    const S = spritesFor(f.god), head = S && S.ready && S.atlas.heightPx ? sy(f.y) - S.atlas.heightPx * cam.z : top;
+    const x = sx(f.x), y = Math.max(210, Math.min(top, head) - (f.mad ? 74 : 34)) - [0, 4, 8, 10, 8, 4][Math.floor(R.frame / 5) % 6];
+    ctx.save();
+    ctx.font = FONT(26); ctx.textAlign = 'center'; ctx.lineJoin = 'round';
+    ctx.lineWidth = 7; ctx.strokeStyle = PAL.abyss; ctx.fillStyle = PAL.yellow;
+    ctx.strokeText('You', x, y - 6); ctx.fillText('You', x, y - 6);
+    ctx.beginPath(); ctx.moveTo(x - 15, y + 2); ctx.lineTo(x + 15, y + 2); ctx.lineTo(x, y + 22); ctx.closePath();
+    ctx.lineWidth = 5; ctx.stroke(); ctx.fill();
+    ctx.restore();
+  }
+
+  function announcer(now) {
+    const s = R.sure || now; // online: only what both sides' presses have confirmed
     const r = s.round;
     let text = '', sub = '';
     if (r.phase === 'intro') text = r.t < 50 ? (r.sudden ? 'Sudden Death' : r.n >= 3 && r.n === s.cfg.rounds ? 'Final Round' : `Round ${r.n}`) : 'Fight!';
@@ -1061,7 +1088,7 @@ export function createFightRenderer(ctx, { label = () => '', stageUrl = 'assets/
     else if (r.phase === 'ko') text = r.koWinner === null ? 'Double KO' : 'SANITY LOST';
     else if (r.phase === 'timeup') text = r.koWinner === null ? 'Time: Draw' : 'Time';
     else if (r.phase === 'over') {
-      text = s.match.draw ? 'DRAW' : `${s.ai[s.match.winner] ? 'CPU' : 'P' + (s.match.winner + 1)} wins`;
+      text = s.match.draw ? 'DRAW' : R.own !== undefined ? (s.match.winner === R.own ? 'You win' : 'You lose') : `${s.ai[s.match.winner] ? 'CPU' : 'P' + (s.match.winner + 1)} wins`;
       if (R.rematchHint) sub = 'Backspace: rematch';
     }
     if (!text) return;
@@ -1096,13 +1123,14 @@ export function createFightRenderer(ctx, { label = () => '', stageUrl = 'assets/
   return {
     R,
     onEvents,
+    stopHorror: () => H.stop(),
     // hud: false leaves the HUD and the announcer for drawHud (after the warp pass).
     draw(s, { boxes = false, paused = false, hud: withHud = true } = {}) {
       step(s);
       cam = { x: s.cam.x, z: s.cam.zoom / 1000 };
       const effects = R.effects || 'full';
       // A lethal Horror (and its final tableau, held through the KO beat) replaces the fight picture.
-      if (s.horror || H.holding(s)) { H.draw(s, { looks: R.looks, effects }); return; }
+      if (s.horror || H.holding(s)) { H.draw(s, { looks: R.looks, effects, own: R.own }); return; }
       ctx.save();
       // Screen shake follows the warps setting: Full shakes, Reduced nudges
       // (half as far), Off keeps still.
@@ -1120,6 +1148,7 @@ export function createFightRenderer(ctx, { label = () => '', stageUrl = 'assets/
       drawMirrors(s);
       for (const f of order) drawFighter(s, f);
       for (const f of s.f) madMarker(f);
+      if (R.marker !== undefined) youMarker(s);
       drawMoveProps(s, true);
       drawEnts(s);
       drawOverlay();
