@@ -247,3 +247,13 @@ Status here: items 1 and 4 are in place and tested; 2–6 are for the online ste
     the game's own site in current browsers. serverAddress() could return null for an unfilled placeholder.
 64. **A duplicated tab** copies sessionStorage, and with it the seat: the two tabs would take turns throwing each other
     out. A Web Lock per seat stops it; netplay.js could do that for every game.
+
+### From the online bug hunt (for the filing list above)
+
+65. **worker.js should check a message's size before unpacking its presses** (safety; goes to the top of the list). This
+    game guards it with a small wrapper, `server/index.js`, until gamegen does.
+66. **netplay.js never resets its ping timer on reconnecting:** "slow" can stick for the rest of the match, and the wrong
+    ping goes to the other side too.
+67. A side that only sends `here` is never counted as gone, and the match stands still.
+68. A `null` message throws in worker.js; `leave()` while connecting later emits an `unreachable` error.
+69. Netplay's default `storage` parameter throws where the browser blocks storage, which can stop a game from booting.

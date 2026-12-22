@@ -40,7 +40,8 @@ Every Horror works on every god:
 - **Story: The Stars Are Right.** A narrated prologue, seven fights with a rival and a boss, and an ending for each god.
   The CPU gets tougher fight by fight and eases off if you keep losing. Clearing stories unlocks the hidden gods. Runs
   are saved, so you can resume.
-- **Arcade Ladder**, **Versus** (two players on one keyboard or two controllers, or against the CPU at 8 levels), and
+- **Arcade Ladder**, **Versus** (online with a friend, two players on one keyboard or two controllers, or against the CPU
+  at 8 levels), and
   **Training** (dummy that stands, crouches, jumps, blocks, fights or replays what you record; refills, hitboxes, frame data).
 - **Gallery** of endings and story cards, **Controls** to rebind every key and button, and **Settings** with a
   reduced-motion option for the screen warps.
@@ -66,6 +67,26 @@ Every Horror works on every god:
 
 Story clears, unlocks, endings seen, settings and your controls are saved in the browser.
 
+## Online play
+
+Fight a friend, each on your own computer:
+
+1. Choose **Versus**, **Play online**, **Make a room**, and send your friend the link (or read them the five-letter code).
+2. They open the link, or choose **Join a room** and type the code. You see each other pick, and the fight starts when
+   you're both ready.
+
+All nine gods are open online, whatever you've unlocked. You both keep your usual controls, and there's no pausing.
+Quitting gives your friend the win. If your connection drops, or you switch to another tab during the fight, you have 30
+seconds to come back. Both of you need the current version: the game says so and updates itself if yours is older.
+
+Your own presses count almost at once, and the game corrects itself when your friend's arrive (rollback). A small server
+passes them along, plays the match too and decides who won.
+
+**If you publish your own copy,** online play needs your own server: a Cloudflare Worker, in [`server/`](server/), free
+for roughly 200 to 300 three-minute fights a day. Past that it says online play isn't available until the next day (it
+never charges). Cloudflare's paid plan ($5 a month) covers about 120 hours of fights a month; set a spending limit there
+if your game gets popular.
+
 ## How it was made
 
 Eldritch Clayhem was made by [Claude Code](https://claude.com/claude-code) with
@@ -76,6 +97,10 @@ Eldritch Clayhem was made by [Claude Code](https://claude.com/claude-code) with
 Then, partway through the build, this note added the pause Move List, Training mode and the CPU's difficulty ramp:
 
 > When you pause you should be able to see the moves of the current players. There should probably be a training mode where you can practice your moves against a dummy opponent. When you play the computer in story mode of 1 v CPU the computer should fight well but with a reasonable/typically difficulty ramp as you progress through a story / 1vCPU run.
+
+And after it was published, to add online play:
+
+> Okay, gamegen should now have --online instructions. Let's use them to add online pvp fights as you sugested.
 
 gamegen designed the game, had review agents polish the design, sculpted and animated the clay gods, made the
 pictures, music and sound with these plugins, built it, and play-tested it:
@@ -98,6 +123,13 @@ The fight runs on a deterministic simulation, so it can be tested without a brow
     node tests/run.mjs          # determinism, inputs, rules, frame data from the animation contracts
     node tests/ai-harness.mjs --gods cthulhu,shoggoth,yogsothoth,elderthing,dagon,migo,king,shub,nyarlathotep
                                 # CPU vs CPU: difficulty ramp, balance, beatable bosses, no infinite combos
+
+Online play is tested with two players and the real server on one machine:
+
+    cd server && npx wrangler@4.176.0 dev --port 8787 --ip 127.0.0.1
+    node tests/online-lobby.mjs # in another terminal: joining, picking, leaving, dropping, coming back
+
+After changing anything in `game/rules.js` or `game/rules/`, run `node tools/rules-id.mjs` and then `node tools/bundle.mjs`.
 
 ## Playing locally
 

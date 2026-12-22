@@ -97,5 +97,7 @@ Plans page: yes (--no-confirm)
 - Needs CLOUDFLARE_WORKERS_TOKEN in .env before publishing (not set as of 2026-12-22); local build and test don't.
 - [x] Design (Online section) + one review round (19 findings, all settled; REVIEW_LOG.md)
 - [x] Rules moved to game/rules/, game/rules.js, server/ (76 tests; lobby test 65 checks; local play + AI harness identical; lag 60 ms: 1.4–1.6% held). gamegen play-bot has a false failure race at `end` (settle() works around it in the game).
-- [ ] Online screens
-- [ ] Play-test (bots, lag, two tabs), review, README
+- [x] Online screens (f58c2be; whole matches by real keys in two tabs, with lag; 70 shots design/screenshots/online-*.jpg)
+- [ ] Final review running (playtester + bug hunter → .gamegen/review-online/), fixes; README written
+- Online bug hunt: 0 desyncs (683k rollbacks, 324 server matches). To fix: double Rematch leaves the room; blocked storage stops boot; "Slow connection" sticks after a reconnect; guard server messages (server/index.js wrapping gamegen's worker.js). Waiting for the playtester, then one fix round.
+- Online playtester: must-fix: mashing at results → Leave; "waiting for friend" overlay takes an attack press as Leave. should-fix: big Snap Out plate vanishes in 2 frames; no word when the friend leaves the results; controls card lacks jump/crouch; connection dot looks like a round pip; button gap; + 3 nice. Fix round running (.gamegen/progress/online-fixes.md), then a second look (must-fixes found).
