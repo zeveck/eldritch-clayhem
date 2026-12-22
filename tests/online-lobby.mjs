@@ -4,12 +4,12 @@
 // lock, load, fight a little, leave in each phase, and come back while picking,
 // through the real server; and what server/index.js adds to gamegen's worker.js:
 // senseless messages dropped, leaving at once, whether the friend is still in the
-// room after a match, and a player who stays but stops pressing.
+// room after a match, and a player who stays but stops pressing, or all but stops.
 //
 //   (from server/)  npx --yes wrangler@4.176.0 dev --port 8787 --ip 127.0.0.1
-//   node tests/online-lobby.mjs [--server ws://127.0.0.1:8787] [--test match,leave,rejoin,hidden,rematch,after,senseless]
+//   node tests/online-lobby.mjs [--server ws://127.0.0.1:8787] [--test match,leave,rejoin,hidden,rematch,after,senseless,trickle]
 //
-// About a minute. Makes ten rooms, and the server allows ten a minute.
+// About two minutes. Makes eleven rooms, and the server allows ten a minute.
 
 import rules, { createSender, readMatch, settle } from '../game/rules.js';
 import { Netplay, checksum } from '../game/netplay.js';
@@ -169,7 +169,7 @@ const tests = {
     await until([a], () => a.end, 1000, 'leaving while paused ends it at once');
     console.log(`after: left while paused, ended in ${Date.now() - t} ms: ${a.end?.why}, winner ${a.end?.winner}`);
     ok(a.end?.why === 'forfeit' && a.end?.winner === 1, 'for the one who stays');
-    ok(friend(a) === false, 'told that the friend isn\'t there');
+    await until([a], () => friend(a) === false, 500, 'told that the friend isn\'t there');
     a.np.rematch(); await wait([a], 200);
     const b2 = player(store); await b2.np.rejoin();
     await until([a, b2], () => b2.end && friend(a) === true && friend(b2) === true, 1000, 'back: both told that the other is there');
@@ -211,6 +211,15 @@ const tests = {
     console.log(`senseless: gone after ${(went / 1000).toFixed(1)} s without presses, back with them`);
     // Really bad presses still close the connection.
     b.np.send({ t: 'in', f: f(), i: [[999, 1]] }); await until(all, () => b.lost === 1, 2000, 'a press over 255 is worker.js\'s business');
+    a.np.leave(); b.np.leave();
+  },
+  // server/index.js: a word now and then, and one frame of presses every nine seconds, holds nobody up for long.
+  async trickle() {
+    const r = await room(), { a, b } = r; await toFight(r); await wait(r.all, 1000);
+    const t = Date.now(); let n = 0;
+    while (!a.end && Date.now() - t < 75000) { b.np.send({ t: 'here' }); if (++n % 9 === 0) { b.np.send({ t: 'in', f: b.np.sent, i: [[0, 1]] }); b.np.sent++; } await wait([a], 1000); }
+    ok(a.end?.why === 'forfeit' && a.end?.winner === 0, 'the one who plays wins');
+    console.log(`trickle: over after ${Math.round((Date.now() - t) / 1000)} s`);
     a.np.leave(); b.np.leave();
   },
 };

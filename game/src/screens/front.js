@@ -3,7 +3,6 @@
 
 import { PAL, FONT, TITLE, backdrop, cover, logo, text, para, prompts, shade, clay, img, FOOT } from '../ui/kit.js';
 import { createMenu } from '../ui/menu.js';
-import { createGuard } from '../ui/guard.js';
 
 const TITLE_ART = ['assets/ui/title.webp', 'assets/ui/title.jpg', 'assets/bg/stage-rlyeh.jpg'];
 export function titleArt() {
@@ -112,22 +111,21 @@ export function menuScreen(app) {
 
 // A titled list of choices over a darkened picture.
 // o: { title, subtitle?, art?, items: [{ label, hint?, pick() }], back?(), focus?, name?,
-//   guarded? (it can open while someone is attacking: ui/guard.js, and nothing focused) }
+//   online? (Medium isn't Back), hold? (every choice, and Back, takes a hold: ui/hold.js) }
 export function choiceScreen(app, o) {
   const { ctx, nav, audio } = app;
   let t = 0;
   const n = o.items.length;
   const h = n > 6 ? 48 : 56;
-  const menu = createMenu(o.items.map((it, i) => ({ ...it, id: i })), { x: 640, y: o.subtitle ? 300 : 260, w: 520, h, gap: 10, font: 28 });
-  menu.focus = o.guarded ? -1 : o.focus ?? 0;
-  const guard = o.guarded ? createGuard(nav) : null;
+  const menu = createMenu(o.items.map((it, i) => ({ ...it, id: i, hold: !!o.hold })), { x: 640, y: o.subtitle ? 300 : 260, w: 520, h, gap: 10, font: 28, escape: o.hold ? n - 1 : null });
+  menu.focus = o.focus ?? 0;
   menu.onMove = () => audio.play('menu-move');
   if (o.music) app.music(o.music);
   return {
-    name: o.name || 'choice',
+    name: o.name || 'choice', online: !!o.online,
     update() {
       t++;
-      const pick = menu.update(guard ? guard.pass() : nav);
+      const pick = menu.update(nav);
       if (pick === 'back') { if (o.back) { audio.play('menu-back'); o.back(); } return; }
       if (pick) { audio.play('menu-confirm'); pick.pick(); }
     },
@@ -139,7 +137,7 @@ export function choiceScreen(app, o) {
       menu.draw(ctx);
       const hint = o.items[menu.focus]?.hint;
       if (hint) para(ctx, hint, 290, menu.rect(n - 1)[1] + h + 50, 700, { font: FONT(21, 500), color: PAL.dim, lh: 28, align: 'center', stroke: 'rgba(10,7,20,0.8)' });
-      prompts(ctx, [[nav.glyph('confirm'), 'Select'], ...(o.back ? [[nav.glyph('back'), 'Back']] : [])], 640, FOOT, { h: 24 });
+      prompts(ctx, o.hold ? menu.prompts(nav) : [[nav.glyph('confirm'), 'Select'], ...(o.back ? [[nav.glyph('back'), 'Back']] : [])], 640, FOOT, { h: 24 });
     },
     buttons: () => menu.buttons(),
     sub: () => o.title,

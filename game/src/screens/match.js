@@ -145,17 +145,18 @@ export function vsScreen(app, o) {
 // ── results ──
 // o: { gods: [g1, g2], looks, winner (0/1/null), labels, quote?, title?, buttons: [{ label, pick }], stage, perfect }
 // Online also: note (why it ended, under the title), drawText (instead of "Nobody kept their
-// mind."), and live(items) → { score, status }: called every frame, it may change the buttons.
-// The focus never moves by itself onto another button that's still there: a button that
-// stops working keeps it (pressing does nothing), and one that goes hands it to the first.
+// mind."), escape (the id of the button Escape stands for, held), and live(items) →
+// { score, status, unfocused }: called every frame, it may change the buttons; null: the next
+// match is starting, so all stays as it is and nothing can be pressed. The focus never moves
+// by itself onto another button; unfocused: none has it until a direction is pressed.
 export function resultsScreen(app, o) {
   const { ctx, nav, audio } = app;
   let t = 0;
   const w = o.winner;
-  const menu = createMenu(o.buttons.map((b, i) => ({ ...b, id: i })), { x: 640, y: 560, w: 300, h: 50, gap: 14, cols: Math.min(3, o.buttons.length), colGap: 18, font: 24, pack: o.buttons.length <= 3 });
+  const menu = createMenu(o.buttons.map((b, i) => ({ ...b, id: i })), { x: 640, y: 560, w: 300, h: 50, gap: 14, cols: Math.min(3, o.buttons.length), colGap: 18, font: 24, pack: o.buttons.length <= 3, escape: o.escape ?? null });
   menu.onMove = () => audio.play('menu-move');
   // Nothing counts until the buttons held from the fight, or from the last press, are let go.
-  const guard = createGuard(nav, { quiet: 8 });
+  const guard = createGuard(nav);
   const look = () => menu.items.map((i) => `${i.label}/${!!i.disabled}/${!!i.hidden}`).join();
   const draw = w === null;
   const gw = draw ? null : o.gods[w];
@@ -164,14 +165,17 @@ export function resultsScreen(app, o) {
   app.music(o.music || (draw ? 'defeat' : o.humanLost ? 'defeat' : 'victory'));
   const puddle = loadProp('puddle');
   let live = o.live ? o.live(menu.items) : null;
+  if (live?.unfocused) menu.focus = -1;
   return {
     name: 'results',
     update() {
       t++;
       if (o.live) {
         const was = look();
-        live = o.live(menu.items);
-        if (menu.items[menu.focus].hidden) menu.focus = 0;
+        const now = o.live(menu.items);
+        if (!now) return;
+        if (now.unfocused !== live.unfocused) menu.focus = now.unfocused ? -1 : 0;
+        live = now;
         if (t > 1 && look() !== was) guard.arm(12); // (the buttons just changed)
       }
       const pick = menu.update(guard.pass());
@@ -238,7 +242,7 @@ export function resultsScreen(app, o) {
         menu.draw(ctx);
         if (live?.score) text(ctx, live.score, 640, 638, { font: FONT(25, 700), color: PAL.yellow, align: 'center', stroke: PAL.abyss, lw: 6 });
         if (live?.status) text(ctx, live.status, 640, 668, { font: FONT(21, 600), color: PAL.green, align: 'center', stroke: PAL.abyss, lw: 6 });
-        prompts(ctx, [[nav.glyph('confirm'), 'Select']], 640, FOOT, { h: 24 });
+        prompts(ctx, menu.prompts(nav), 640, FOOT, { h: 24 });
       }
     },
     buttons: () => menu.buttons(),

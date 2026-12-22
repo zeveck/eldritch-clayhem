@@ -234,13 +234,14 @@ export function padGlyphWidth(ctx, fam, b, h = 30) {
 }
 
 // A row of prompts: [[glyphSpec, 'Words'], …] where glyphSpec is
-// { key: code } | { pad: index, fam } | null. Drawn from (x, y) aligned.
+// { key: code } | { pad: index, fam } | null, or several; a third value goes before the glyph ('Hold'). Drawn from (x, y) aligned.
 // Every screen's footer prompts sit at this height (top of the glyphs), h 24.
 export const FOOT = 684;
 export function prompts(ctx, items, x, y, { align = 'center', h = 28, color = PAL.bone, gap = 34 } = {}) {
   ctx.font = FONT(Math.round(h * 0.72), 600);
-  const widths = items.map(([g, words]) => {
-    let w = 0;
+  const lead = (s) => { ctx.font = FONT(Math.round(h * 0.72), 600); return s ? ctx.measureText(s).width + 8 : 0; };
+  const widths = items.map(([g, words, before]) => {
+    let w = lead(before);
     for (const gg of [].concat(g || [])) w += (gg.key ? measureKey(ctx, gg.key, h) : padGlyphWidth(ctx, gg.fam, gg.pad, h)) + 4;
     ctx.font = FONT(Math.round(h * 0.72), 600);
     return w + 6 + ctx.measureText(words).width;
@@ -249,8 +250,9 @@ export function prompts(ctx, items, x, y, { align = 'center', h = 28, color = PA
   const total = widths.reduce((a, b) => a + b, 0) + gap * (items.length - 1);
   let cx = align === 'center' ? x - total / 2 : align === 'right' ? x - total : x;
   const out = [];
-  items.forEach(([g, words], i) => {
+  items.forEach(([g, words, before], i) => {
     const x0 = cx;
+    if (before) { text(ctx, before, cx, y + h * 0.74, { font: FONT(Math.round(h * 0.72), 600), color, stroke: 'rgba(10,7,20,0.8)', lw: 4 }); cx += lead(before); }
     for (const gg of [].concat(g || [])) cx += (gg.key ? keycap(ctx, gg.key, cx, y, h) : padGlyph(ctx, gg.fam, gg.pad, cx, y, h)) + 4;
     text(ctx, words, cx + 6, y + h * 0.74, { font: FONT(Math.round(h * 0.72), 600), color, stroke: 'rgba(10,7,20,0.8)', lw: 4 });
     out.push({ x: x0, w: widths[i], words });

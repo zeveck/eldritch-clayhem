@@ -3,10 +3,15 @@
 // left?/right?: () => void (for settings rows), pick?: () => void }.
 // The focused button has a bright outline and a small sigil pointer. focus -1:
 // none yet, until a direction. pack: a row closes up, centred, round a hidden item.
+// Items marked hold take their button held (ui/hold.js), or a click. escape: the id of
+// the item Escape (a controller's Back) stands for, when that one is a hold.
 
-import { PAL, FONT, clay, text } from './kit.js';
+import { PAL, FONT, clay, rr, text } from './kit.js';
+import { createHold } from './hold.js';
 
-export function createMenu(items, { x = 640, y = 260, w = 420, h = 54, gap = 12, align = 'center', font = 28, dev = 'any', cols = 1, colGap = 20, visible = 0, pack = false } = {}) {
+export function createMenu(items, { x = 640, y = 260, w = 420, h = 54, gap = 12, align = 'center', font = 28, dev = 'any', cols = 1, colGap = 20, visible = 0, pack = false, escape = null } = {}) {
+  const hold = createHold();
+  const escapeItem = () => items.findIndex((i) => i.id === escape && i.hold && !i.hidden);
   const m = {
     items, focus: Math.max(0, items.findIndex((i) => !i.disabled)), x, y, w, h, gap, dev, cols, colGap, t: 0, hover: -1, scroll: 0,
     visibleRow(i) { return !visible || (i >= m.scroll && i < m.scroll + visible); },
@@ -43,9 +48,13 @@ export function createMenu(items, { x = 640, y = 260, w = 420, h = 54, gap = 12,
         else if (e.a === 'down') m.move(cols);
         else if (e.a === 'left') { if (it()?.left) { it().left(); m.onMove?.(); } else if (cols > 1) m.move(-1); }
         else if (e.a === 'right') { if (it()?.right) { it().right(); m.onMove?.(); } else if (cols > 1) m.move(1); }
-        else if (e.a === 'confirm' || e.a === 'space') { if (it() && !it().disabled) out = it(); }
+        else if (e.a === 'confirm' || e.a === 'space') { if (it() && !it().disabled) { if (it().hold) hold.start(e, m.focus, nav); else out = it(); } }
+        else if (e.a === 'back' && escape !== null) { if (escapeItem() >= 0) hold.start(e, escapeItem(), nav); }
         else if (e.a === 'back' && !out) out = 'back';
       }
+      const on = items[hold.id];
+      if (on && (!on.hold || on.hidden || on.disabled || (hold.by !== 'back' && hold.id !== m.focus))) hold.stop();
+      if (hold.update(nav)) { out = on; hold.stop(); }
       // mouse
       const ms = nav.mouse;
       m.hover = -1;
@@ -92,9 +101,20 @@ export function createMenu(items, { x = 640, y = 260, w = 420, h = 54, gap = 12,
         } else {
           text(ctx, it.label, align === 'center' ? rx + rw / 2 : rx + 24, ry + rh * 0.66, { font: FONT(font, 600), color: col, align: align === 'center' ? 'center' : 'left', maxW: rw - 30 });
         }
+        if (i === hold.id && hold.part > 0) { // the ring, filling round it
+          const r = rh / 2.6, len = 2 * (rw + rh) - (8 - 2 * Math.PI) * r;
+          ctx.save(); ctx.lineWidth = 7; ctx.strokeStyle = PAL.green; ctx.setLineDash([len * hold.part, len]); rr(ctx, rx, ry, rw, rh, r); ctx.stroke(); ctx.restore();
+        }
         if (f && align === 'center') sigil(ctx, rx - 22, ry + rh / 2, m.t);
       });
     },
+    // What the keys do now, for ui/kit.js prompts(): "Hold (Enter) Leave" where it takes a hold.
+    prompts(nav) {
+      const f = items[m.focus], e = items[escapeItem()], C = nav.glyph('confirm'), B = nav.glyph('back');
+      if (f?.hold && f === e) return [[[C, B], f.label, 'Hold']];
+      return [...(f ? [f.hold ? [C, f.label, 'Hold'] : [C, 'Select']] : []), ...(e ? [[B, e.label, 'Hold']] : [])];
+    },
+    get held() { return hold.part; },
     buttons() { return items.map((it, i) => (it.hidden || !m.visibleRow(i) ? null : { label: it.label + (it.value ? ': ' + it.value() : ''), x: m.rect(i)[0], y: m.rect(i)[1], w: m.rect(i)[2], h: m.rect(i)[3], focused: i === m.focus, disabled: !!it.disabled })).filter(Boolean); },
   };
   return m;

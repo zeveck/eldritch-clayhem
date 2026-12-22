@@ -442,6 +442,7 @@ export function createOnline(app) {
     const m = np.state && readMatch(np.state, np.you);
     const rec = read(session, RECORD) || S.rec || {};
     const you = S.you, w = end.winner;
+    S.again = ''; S.friendAgain = false;
     const begun = m ? !!m.sim : rec.seed ? !!rec.gods : true; // a leave before the fight isn't a win
     const left = m?.left === 'friend' || (end.why === 'forfeit' && w === you);
     if (!rec.ended || rec.ended.seed !== (np.seed ?? rec.seed ?? null)) {
@@ -470,6 +471,7 @@ export function createOnline(app) {
 
   // ── after a match ──
   function rematch(change) {
+    if (!S?.ended || S.again === 'asked' || S.again === 'connecting') return; // (the next match may just have begun)
     S.auto = !change;
     if (S.want) S.want.locked = false;
     S.againAt = performance.now();
@@ -560,6 +562,8 @@ export function createOnline(app) {
     // Seconds until the friend, who dropped, has lost; null while they're here.
     get goneFor() { return S?.goneUntil && !S.ended ? Math.max(0, Math.ceil((S.goneUntil - performance.now()) / 1000)) : null; },
     get ended() { return S?.ended || null; },
+    // On the results with the next match begun: picking, or the fight, is about to open.
+    get starting() { return !!S && S.screen === 'result' && !S.ended; },
     get again() { return S?.again || ''; },
     get againFor() { return S ? (performance.now() - S.againAt) / 1000 : 0; },
     get friendAgain() { return !!S?.friendAgain; },

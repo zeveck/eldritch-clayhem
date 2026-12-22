@@ -157,6 +157,7 @@ app.online = createOnline(app);
 const loop = createLoop({
   update() {
     app.t++;
+    nav.escapeOnly = !!top().online;
     nav.update();
     if (audio.ready && wantMusic !== audio.state().music) audio.music(wantMusic);
     app.online.update();

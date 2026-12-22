@@ -18,7 +18,8 @@ import { build } from '../tools/bundle.mjs';
 import { versionFile } from '../tools/rules-id.mjs';
 import rules, * as R from '../game/rules.js';
 import { framesIn, readMessage } from '../server/guard.js';
-import { createGuard } from '../game/src/ui/guard.js';
+import { createGuard, withEvents } from '../game/src/ui/guard.js';
+import { createNav } from '../game/src/ui/nav.js';
 import { createMenu } from '../game/src/ui/menu.js';
 import { createStore } from '../game/src/store.js';
 import { Netplay, checksum, fingerprint, packInputs, unpackInputs } from '../game/netplay.js';
@@ -1399,22 +1400,51 @@ test('14a. server/guard.js: only press messages with whole, positive counts, 360
   const w = readFileSync(join(ROOT, 'server/wrangler.jsonc'), 'utf8'); ok(/"main": "index\.js"/.test(w), 'the wrapper is what runs');
 });
 
-// A menu's input for the tests: which frames have something down, and what is pressed on them.
-function fakeNav() {
-  const n = { down: false, events: [], mouse: { x: 0, y: 0, moved: false, clicked: null, wheel: 0 }, from: () => true, busy: () => n.down || n.events.length > 0 };
-  return n;
+// The real menu input (ui/nav.js), with keys and one controller the test works itself.
+function pretendInput() {
+  const on = {}, had = globalThis.addEventListener;
+  globalThis.addEventListener = (t, f) => { (on[t] ||= []).push(f); };
+  const pad = { index: 0, id: 'Xbox', connected: false, mapping: 'standard', axes: [0, 0], buttons: Array(16).fill(false) };
+  const bind = (keys) => ({ keys: (a) => keys[a] || [], pad: () => [], padAction: () => null });
+  const none = bind({}), solo = bind({ up: ['KeyW'], down: ['KeyS'], left: ['KeyA'], right: ['KeyD'], light: ['KeyU'], medium: ['KeyI'], heavy: ['KeyJ'], eldritch: ['KeyK'], snap: ['Space'] });
+  let ms = 0;
+  const nav = createNav({ clock: () => (ms += 17), input: { controls: { solo, left: none, laptop: none, numpad: none, pad: none } }, canvas: { getBoundingClientRect: () => ({ left: 0, top: 0, width: 1280, height: 720 }) }, padSource: () => [pad] });
+  if (had) globalThis.addEventListener = had; else delete globalThis.addEventListener;
+  const fire = (t, e) => on[t].forEach((f) => f({ preventDefault() {}, target: {}, ...e }));
+  return { nav, pad, press: (code) => fire('keydown', { code }), let: (code) => fire('keyup', { code }), click: (x, y) => { fire('pointerdown', { clientX: x, clientY: y }); fire('pointerup', { clientX: x, clientY: y }); } };
 }
-test('14b. a menu over the fight takes nothing until all is let go for a while; a masher never gets through', () => {
-  const n = fakeNav(), g = createGuard(n), press = [{ a: 'confirm' }];
-  const frames = (k, f) => { let got = 0; for (let i = 0; i < k; i++) { n.events = []; n.down = false; f(i); if (g.pass().events.length) got++; } return got; };
-  eq(frames(600, (i) => { n.down = i % 12 < 5; if (i % 12 === 0) n.events = press; }), 0, 'mashing for ten seconds');
-  eq(frames(200, () => { n.down = true; }), 0, 'holding'); ok(!g.ready, 'still not');
-  eq(frames(29, () => {}), 0, 'let go'); ok(!g.ready, 'not yet'); frames(1, () => {}); ok(g.ready, 'half a second later');
-  eq(frames(1, () => { n.events = press; }), 1, 'a press counts');
-  g.arm(12, 8); eq(frames(5, () => { n.events = press; }), 0, 'armed again: the second press doesn\'t');
+test('14b. a guarded menu: nothing counts until all is let go, except Escape and the mouse; a stick at rest is no press', () => {
+  const hadWindow = 'window' in globalThis; if (!hadWindow) globalThis.window = {};
+  try {
+    const io = pretendInput(), g = createGuard(io.nav), m = createMenu([{ label: 'Rematch' }], { x: 640, y: 300, w: 300, h: 50 });
+    const step = () => { io.nav.update(); return m.update(g.pass()); }, run = (n) => { let got = null; for (let k = 0; k < n; k++) got = step() || got; return got; };
+    io.press('KeyU'); eq(run(200), null, 'held from the fight'); io.let('KeyU'); run(7); ok(!g.ready, 'only just let go'); run(2); ok(g.ready, 'ready');
+    io.press('KeyU'); eq(run(1)?.label, 'Rematch', 'a fresh press'); io.let('KeyU');
+    g.arm(12); io.press('KeyU'); eq(run(1), null, 'pressed twice'); io.press('Escape'); eq(run(1), 'back', 'Escape'); io.let('Escape'); g.arm(1000); io.click(640, 320); eq(run(1)?.label, 'Rematch', 'a click');
+    io.let('KeyU'); io.pad.connected = true; io.pad.axes[0] = 0.6; run(2); g.arm(12); run(60); ok(!g.ready, 'a stick just pushed'); run(60); ok(g.ready, 'a stick at rest');
+    io.nav.escapeOnly = true; io.press('KeyI'); eq(run(1), null, 'online, Medium isn\'t Back'); io.let('KeyI'); io.nav.escapeOnly = false; io.press('KeyI'); eq(run(1), 'back', 'elsewhere it is');
+  } finally { if (!hadWindow) delete globalThis.window; }
+});
+test('14e. leaving takes a hold of 0.8 s: a fresh press of Enter, Escape or a controller\'s button, and nothing else pressed', () => {
+  const hadWindow = 'window' in globalThis; if (!hadWindow) globalThis.window = {};
+  try {
+    const io = pretendInput(); io.nav.escapeOnly = true; let m;
+    const open = () => { m = createMenu([{ id: 'leave', label: 'Leave', hold: true }], { x: 640, y: 300, w: 300, h: 50, escape: 'leave' }); };
+    const run = (n, f) => { let at = 0; for (let k = 1; k <= n; k++) { f?.(k); io.nav.update(); if (m.update(io.nav) && !at) at = k; } return at; };
+    open(); io.press('Enter'); eq(run(200), 49, 'Enter, held'); ok(!m.held, 'once'); io.let('Enter'); run(1);
+    io.press('Escape'); eq(run(60), 49, 'Escape, held'); io.let('Escape'); run(1);
+    io.press('Enter'); eq(run(40), 0, 'not yet'); ok(m.held > 0.8, 'the ring'); io.let('Enter'); eq(run(60), 0, 'let go'); eq(m.held, 0, 'and empty');
+    io.press('KeyU'); eq(run(200), 0, 'Light never'); io.press('Enter'); run(1); io.let('KeyU');
+    io.let('Enter'); run(1); io.press('KeyU'); run(1); io.press('Enter'); eq(run(60), 0, 'with an attack held'); io.let('KeyU'); io.let('Enter'); run(1);
+    for (const k of ['KeyU', 'KeyD', 'Space']) { io.press('Enter'); run(20); io.press(k); eq(run(1), 0, k); io.let(k); eq(run(100), 0, `${k} pressed meanwhile`); io.let('Enter'); run(1); }
+    io.press('Enter'); run(5); open(); eq(run(100), 0, 'held since before it appeared'); io.let('Enter'); run(1);
+    io.pad.connected = true; run(2); io.pad.buttons[0] = true; eq(run(60), 49, 'a controller\'s Confirm'); io.pad.buttons[0] = false; run(1);
+    io.pad.buttons[1] = true; run(20); io.pad.buttons[2] = true; eq(run(100), 0, 'and another button'); io.pad.buttons[1] = io.pad.buttons[2] = false; run(1);
+    io.click(640, 320); eq(run(1), 1, 'a click, at once');
+  } finally { if (!hadWindow) delete globalThis.window; }
 });
 test('14c. menus: nothing focused until a direction; a row closes up round a hidden button', () => {
-  const n = fakeNav(), it = [{ label: 'a' }, { label: 'b' }, { label: 'c' }], go = (m, a) => { n.events = [{ a }]; return m.update(n); };
+  const io = pretendInput(), it = [{ label: 'a' }, { label: 'b' }, { label: 'c' }], go = (m, a) => m.update(withEvents(io.nav, [{ a }]));
   const m = createMenu([{ label: 'Leave' }], {}); m.focus = -1;
   eq(go(m, 'confirm'), null, 'nothing to pick'); go(m, 'up'); eq(m.focus, 0, 'up reaches it'); eq(go(m, 'confirm').label, 'Leave', 'then it can be picked');
   const r = createMenu(it, { x: 640, w: 300, cols: 3, colGap: 18, pack: true });

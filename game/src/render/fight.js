@@ -992,7 +992,8 @@ export function createFightRenderer(ctx, { label = () => '', stageUrl = 'assets/
   function compass(s, f, i) {
     const cx = i === 0 ? 150 : 1130, cy = 180, R0 = 48;
     const warn = f.mad.warn && R.frame % 10 < 5;
-    const plate = R.own === undefined || R.own === i; // online, the friend's compass has no Snap Out plate
+    // Online, the friend's compass has no Snap Out plate; R.plate: drawn another way by the screen.
+    const plate = (R.own === undefined || R.own === i) && !R.plate?.(i, cx, cy);
     panel(cx - 70, cy - 70, 140, plate ? 182 : 154, warn ? 'rgba(90,30,60,0.9)' : 'rgba(27,21,48,0.85)');
     ctx.strokeStyle = 'rgba(239,227,200,0.25)'; ctx.lineWidth = 6;
     ctx.beginPath(); ctx.arc(cx, cy, R0 + 8, 0, Math.PI * 2); ctx.stroke();
@@ -1011,7 +1012,7 @@ export function createFightRenderer(ctx, { label = () => '', stageUrl = 'assets/
     ctx.font = FONT(13); ctx.fillStyle = PAL.bone; ctx.textAlign = 'center';
     ctx.fillText(`Maddened ${f.mad.angle}°`, cx, cy + R0 + 30);
     ctx.textAlign = 'left';
-    if (!plate || R.plate?.(i, cx, cy + R0 + 40)) return; // (R.plate: drawn another way by the screen)
+    if (!plate) return;
     // Snap Out plate with the player's own key.
     const k = label(i, 'snap') || 'Snap';
     ctx.font = FONT(15);

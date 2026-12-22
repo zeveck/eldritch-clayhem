@@ -5,16 +5,16 @@
 //     { t: 'friend', here }. Someone who left has no rematch pending any more.
 //   - { t: 'leave' } ends a running match at once, also while it's paused: a
 //     forfeit, for the one who stays.
-//   - A player whose presses stop coming while their page still says it's there
-//     counts as gone, as a silent one does.
+//   - A player whose presses stop, or barely come, while their page still says
+//     it's there counts as gone, as a silent one does.
 // Browsers with an older copy of the game ignore the new message, and the game
 // works without it, against a plain worker.js.
 import server, { Match as Room } from './worker.js';
 import { framesIn, readMessage } from './guard.js';
 
 // Far longer than any lag: a page that says nothing at all is gone after 3 s
-// (worker.js), and one that is running always sends presses, "none" included.
-const NO_PRESSES = 10 * 1000;
+// (worker.js), and one that is running always sends presses, "none" included, 60 a second.
+const WINDOW = 10 * 1000;
 const NOTHING = '{}'; // to worker.js, in place of a dropped message: counted, otherwise ignored
 
 export default server;
@@ -57,19 +57,33 @@ export class Match extends Room {
     if (this.m && meta?.status === 'playing') await this.watchPresses(meta, p);
   }
 
-  // p has just been heard from. Has the other one, whose presses p is waiting for, sent none for too long?
+  // p has just been heard from. Has either one been holding the match up for ten seconds:
+  // the one whose presses are fewer for most of that time, with none, or in a fight under a
+  // third of the clock's? Three times running, and the match is over, as after 30 s away.
   async watchPresses(meta, p) {
-    const m = this.m, now = Date.now(), sizes = m.log.map((l) => l.length);
+    const m = this.m, now = Date.now(), sizes = m.log.map((l) => l.length), fight = m.state.phase === 'fight';
     if (m.stuck === p && !meta.gone[p]) m.stuck = null;
-    if (!m.pressed || meta.gone[0] || meta.gone[1]) { m.pressed = { at: [now, now], sizes }; return; } // (a paused match has none)
-    for (const i of [0, 1]) if (sizes[i] !== m.pressed.sizes[i]) { m.pressed.at[i] = now; m.pressed.sizes[i] = sizes[i]; }
-    const q = 1 - p;
-    if (sizes[q] > sizes[p] || now - m.pressed.at[q] < NO_PRESSES) return;
-    m.stuck = q; m.ignored = 0;
-    meta.gone[q] = now;
-    this.sendTo(p, { t: 'gone', seconds: 30 }); // worker.js's own wait: its alarm ends the match
-    await this.save();
-    await this.schedule();
+    m.strikes ??= [0, 0];
+    // (a paused match has no presses, and the fight counts from its own start)
+    if (!m.pressed || m.pressed.fight !== fight || meta.gone[0] || meta.gone[1]) { m.pressed = { fight, seen: [{ now, sizes, behind: [0, 0] }] }; return; }
+    const { seen } = m.pressed, last = seen.at(-1);
+    if (now - last.now < 250) return; // (often enough, whoever it was heard from)
+    seen.push({ now, sizes, behind: last.behind.map((ms, i) => ms + (sizes[i] < sizes[1 - i] ? now - last.now : 0)) });
+    while (seen.length > 1 && now - seen[1].now >= WINDOW) seen.shift();
+    const from = seen[0], ms = now - from.now;
+    if (ms < WINDOW) return;
+    for (const q of [0, 1]) {
+      const frames = sizes[q] - from.sizes[q];
+      if (fight ? frames >= ms * 0.06 / 3 : frames) { m.strikes[q] = 0; continue; }
+      if (seen.at(-1).behind[q] - from.behind[q] < ms / 2) continue;
+      if (++m.strikes[q] >= 3) { await this.end(1 - q, 'forfeit'); return; }
+      m.stuck = q; m.ignored = 0;
+      meta.gone[q] = now;
+      this.sendTo(1 - q, { t: 'gone', seconds: 30 }); // worker.js's own wait: its alarm ends the match
+      await this.save();
+      await this.schedule();
+      return;
+    }
   }
 
   async end(...how) {

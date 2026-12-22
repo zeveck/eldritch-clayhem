@@ -76,7 +76,7 @@ Fight a friend, each on your own computer:
    you're both ready.
 
 All nine gods are open online, whatever you've unlocked. You both keep your usual controls, and there's no pausing.
-Quitting gives your friend the win. If your connection drops, or you switch to another tab during the fight, you have 30
+To leave, hold the button (or Escape) until its ring fills, or click Leave; quitting gives your friend the win. If your connection drops, or you switch to another tab during the fight, you have 30
 seconds to come back. Both of you need the current version: the game says so and updates itself if yours is older.
 
 Your own presses count almost at once, and the game corrects itself when your friend's arrive (rollback). A small server

@@ -7,6 +7,8 @@
 // o: { kind: '1p' | 'cpu' | '2p' | 'training', title, done([g1, g2], looks), back(), allowLocked }
 // Online (screens/online.js): kind 'online' and o.online = { you (this player's side),
 // read() → { you, friend } as rules.js readMatch gives them, change({ god, color, locked }), line() }.
+// It can open while someone is still attacking (a rematch): nothing locks in its first second,
+// nor until all is let go once. Leaving is the frame's (screens/online.js); Back only unlocks.
 // The cursor is yours only; the friend's side shows what the match says, and the match goes on by itself.
 
 import { ORDER, godInfo, portraitUrl } from '../data/gods.js';
@@ -14,6 +16,7 @@ import { PAL, FONT, TITLE, backdrop, clay, text, para, stars, prompts, contain, 
 import { drawIdle, idleBox, previewOf } from '../ui/preview.js';
 import { createMoveListView } from '../ui/movelist.js';
 import { glyphFor, promptDevice } from '../ui/glyphs.js';
+import { createGuard } from '../ui/guard.js';
 import { sigil } from '../ui/menu.js';
 
 const CELL = 128, GAP = 12, X0 = 640 - (3 * CELL + 2 * GAP) / 2, Y0 = 150;
@@ -52,6 +55,7 @@ export function selectScreen(app, o) {
     if (r.you.auto) { cur[net.you] = ORDER.indexOf(r.you.god); pick[net.you] = r.you.god; look[net.you] = r.you.color ? 'p2' : null; }
   }
   if (net) readNet();
+  const guard = net ? createGuard(nav, { wait: 66 }) : null;
   app.music('select');
 
   const openGod = (g) => app.available(g) && (save.isUnlocked(g) || o.allowLocked || (versusPick && save.settings.openAll));
@@ -76,6 +80,7 @@ export function selectScreen(app, o) {
   }
   function back(p) {
     if (pick[p]) { pick[p] = null; audio.play('menu-back'); return; }
+    if (net) return;
     if (!net && !two && p === 1) { stage2 = false; pick[0] = null; audio.play('menu-back'); return; }
     if (!two || p === 0 || !pick[0]) { audio.play('menu-back'); o.back?.(); }
   }
@@ -90,6 +95,7 @@ export function selectScreen(app, o) {
     update() {
       t++;
       if (net) readNet();
+      const held = guard && guard.pass() !== nav; // only moving, Escape and the mouse yet
       if (moves) {
         // Snap Out again (or Back) closes it, as Back closes the pause Move List.
         const again = nav.events.some((e) => e.a === 'snap' && nav.from(e, movesDev));
@@ -104,6 +110,7 @@ export function selectScreen(app, o) {
           // Enter / Escape belong to the first keyboard player only
           if (two && e.kb?.has('*') && e.kb.size === 1 && p !== firstKb()) continue;
           if (pick[p] && e.a !== 'back') continue;
+          if (held && !e.esc && !/^(left|right|up|down)$/.test(e.a)) continue;
           if (e.a === 'left') move(p, -1, 0); else if (e.a === 'right') move(p, 1, 0);
           else if (e.a === 'up') move(p, 0, -1); else if (e.a === 'down') move(p, 0, 1);
           else if (e.a === 'confirm') confirm(p);
@@ -120,11 +127,11 @@ export function selectScreen(app, o) {
         if (ms.moved && inside(ms.x, ms.y) && !pick[mp] && cur[mp] !== i) { cur[mp] = i; audio.play('menu-move'); }
         if (ms.clicked && inside(ms.clicked.x, ms.clicked.y) && !pick[mp]) { cur[mp] = i; confirm(mp); }
       }
-      if (ms.clicked && ms.clicked.y > 660 && ms.clicked.x < 300) back(mp);
+      if (!net && ms.clicked && ms.clicked.y > 660 && ms.clicked.x < 300) back(mp);
       tell();
       // Snap Out: the Move List of the hovered god (Snap Out again or Back closes it)
       for (const e of nav.events) {
-        if (e.a !== 'snap' || moves) continue;
+        if (e.a !== 'snap' || moves || held) continue;
         const p = players.find((pp) => nav.from(e, devOf(pp)));
         if (p === undefined) continue;
         const g = ORDER[cur[p]];
@@ -159,7 +166,7 @@ export function selectScreen(app, o) {
         }
         text(ctx, 'Each player moves their own cursor', 640, 600, { font: FONT(17, 500), color: PAL.dim, align: 'center' });
       } else {
-        const items = net && pick[net.you] ? [[nav.glyph('back'), 'Change']] : [[nav.glyph('confirm'), net ? 'Lock in' : 'Choose'], [nav.glyph('back'), net ? 'Leave' : 'Back']];
+        const items = net && pick[net.you] ? [[nav.glyph('back'), 'Change']] : [[nav.glyph('confirm'), net ? 'Lock in' : 'Choose'], net ? [nav.glyph('back'), 'Leave', 'Hold'] : [nav.glyph('back'), 'Back']];
         items.push([glyphFor(input, nav, 0, 'throw'), 'Colour'], [glyphFor(input, nav, 0, 'snap'), 'Move List']);
         prompts(ctx, items, 640, FOOT, { h: 24 });
       }
@@ -170,6 +177,7 @@ export function selectScreen(app, o) {
       if (moves) return moves.buttons();
       return ORDER.map((g, i) => { const [x, y] = cell(i); return { label: godInfo(g).name + (openGod(g) ? '' : app.available(g) ? ' (sealed)' : ' (coming soon)'), x, y, w: CELL, h: CELL }; });
     },
+    usesBack: () => !!moves || (!!net && !!pick[net.you]),
     sub: () => ({ cur: cur.map((c) => ORDER[c]), pick: pick.slice(), look: look.slice(), stage2, moves: !!moves }),
   };
 

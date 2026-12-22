@@ -12,14 +12,14 @@ const PRESETS = ['solo', 'left', 'laptop', 'numpad'];
 const DIRS = ['up', 'down', 'left', 'right'];
 const ACTS = ['light', 'medium', 'heavy', 'eldritch', 'throw', 'madness', 'snap', 'dash'];
 
-export function createNav({ input, canvas, padSource }) {
+export function createNav({ input, canvas, padSource, clock = () => performance.now() }) {
   const queue = [];
   const held = new Set();
   let last = { kind: 'kb', fam: 'xbox', index: -1 };
   const prev = {};       // pad index → bool[] (buttons down last update)
   const rep = {};        // pad index → { dir, t }
   const seen = new Set(); // pad indexes seen
-  let events = [];
+  let events = [], tick = 0, time = 0, escapeOnly = false;
   let disconnects = [];
   let connects = [];
   const mouse = { x: -1, y: -1, moved: false, down: false, clicked: null, pressAt: null, wheel: 0 };
@@ -46,15 +46,26 @@ export function createNav({ input, canvas, padSource }) {
     last = { kind: 'kb', fam: last.fam, index: -1 };
     const code = e.code;
     if (/^Arrow|^Space$|^Tab$/.test(code)) e.preventDefault();
+    if (!e.repeat || !held.has(code)) since.set(code, tick);
     held.add(code);
     queue.push({ code, repeat: e.repeat });
   }, { passive: false });
   addEventListener('keyup', (e) => { held.delete(e.code); });
   addEventListener('blur', () => held.clear());
 
-  // Is this a key or button of the fight, or Enter? (Not Start, Escape or the letters of a code.)
-  const busyKey = (code) => /^(Enter|NumpadEnter|Space)$/.test(code) || PRESETS.some((p) => [...DIRS, ...ACTS].some((a) => input.controls[p].keys(a).includes(code)));
-  const busyButton = (b) => b < 8 || (b >= 12 && b < 16);
+  // The keys and buttons of the fight, Enter included. (Not Start, Escape or the letters of a code.)
+  const dirKey = (code) => PRESETS.some((p) => DIRS.some((a) => input.controls[p].keys(a).includes(code)));
+  const actKey = (code) => /^(Enter|NumpadEnter|Space)$/.test(code) || PRESETS.some((p) => ACTS.some((a) => input.controls[p].keys(a).includes(code)));
+  const since = new Map(); // what is down → the update it went down on: a key's code, or 'pad:button'
+  // Something down for longer than this is at rest (a stick off its centre, a stuck key): not a press to wait for.
+  const REST = 90;
+  const fresh = (k) => tick - (since.get(k) ?? tick) < REST;
+  const down = () => [
+    ...[...held].filter((c) => dirKey(c) || actKey(c)).map((c) => ({ code: c, dir: dirKey(c), fresh: fresh(c) })),
+    ...Object.entries(prev).flatMap(([i, p]) => p.map((d, b) => (d && b < 8 ? { pad: +i, button: b, fresh: fresh(`${i}:${b}`) } : null)).filter(Boolean)),
+    ...Object.entries(rep).filter(([, r]) => r.dir).map(([i, r]) => ({ pad: +i, dir: true, fresh: r.t < REST })),
+  ];
+  const tapped = () => events.filter((e) => e.a === 'any' && (e.code ? dirKey(e.code) || actKey(e.code) : e.button < 8 || (e.button >= 12 && e.button < 16)));
 
   function toLogical(e) {
     const r = canvas.getBoundingClientRect();
@@ -83,6 +94,10 @@ export function createNav({ input, canvas, padSource }) {
     get events() { return events; },
     get mouse() { return mouse; },
     get last() { return last; },
+    get tick() { return tick; },
+    get time() { return time; }, // of this update, ms
+    // Online, Medium isn't Back: only Escape and a controller's Back button are (main.js).
+    set escapeOnly(on) { escapeOnly = on; },
     disconnects: () => disconnects,
     connects: () => connects,
     padIndexes: () => [...seen],
@@ -105,13 +120,17 @@ export function createNav({ input, canvas, padSource }) {
       }
       return false;
     },
-    // Is any of those down on any device, or was it tapped this frame? (ui/guard.js)
-    busy: () => [...held].some(busyKey) || Object.values(prev).some((p) => p?.some((d, b) => d && busyButton(b))) || Object.values(rep).some((r) => r.dir)
-      || events.some((e) => e.a === 'any' && (e.pad === undefined ? busyKey(e.code) : busyButton(e.button))),
+    // Is anything of the fight down on any device, or was it tapped this frame? (ui/guard.js)
+    // A direction that hasn't changed for a second and a half is a stick at rest.
+    busy: () => down().some((d) => !d.dir || d.fresh) || tapped().length > 0,
+    // ui/hold.js: is this key or button down; and is anything else pressed (dirs: directions too), or an attack held?
+    isDown: (s) => (s.code ? held.has(s.code) : !!prev[s.pad]?.[s.button]),
+    others: (s, dirs = true) => { const me = (x) => (s.code ? x.code === s.code : x.pad === s.pad && x.button === s.button); return down().some((d) => !d.dir && d.fresh && !me(d)) || tapped().some((e) => !me(e) && (dirs || !(e.code ? dirKey(e.code) : e.button >= 12))); },
     padButtonHeld: (i, b) => !!prev[i]?.[b],
     padAxes: (i) => { const p = readPads().find((x) => x.index === i); return p ? [p.axes[0] || 0, p.axes[1] || 0] : [0, 0]; },
     anyPadHeld: (b) => Object.values(prev).some((p) => p?.[b]),
     update() {
+      tick++; time = clock();
       events = []; disconnects = []; connects = [];
       // keys
       while (queue.length) {
@@ -120,6 +139,7 @@ export function createNav({ input, canvas, padSource }) {
         const kb = new Set();
         const acts = new Map();
         for (const [a, p] of tags) { if (!acts.has(a)) acts.set(a, new Set()); acts.get(a).add(p); kb.add(p); }
+        if (escapeOnly) acts.delete('back');
         if (code === 'Enter' || code === 'NumpadEnter') acts.set('confirm', new Set(['*']));
         if (code === 'Escape') acts.set('back', new Set(['*']));
         if (code === 'KeyQ') acts.set('tabL', new Set(['*']));
@@ -145,6 +165,7 @@ export function createNav({ input, canvas, padSource }) {
         let any = false;
         btn.forEach((d, i) => {
           if (d && !pv[i]) {
+            since.set(`${p.index}:${i}`, tick);
             any = true;
             ev('any', { button: i });
             if (formOpen()) { if (i === 1) window.gameReport?.close?.(); return; }
