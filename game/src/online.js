@@ -8,7 +8,7 @@
 //   - hands on what happened: at once (hits, dust), or once both sides' presses
 //     have confirmed it (announcer, Madness, KO, Horror);
 //   - keeps this player's seat: over a reload (sessionStorage), and for a tab
-//     closed by mistake (localStorage, behind a Web Lock per seat).
+//     closed by mistake (local, behind a Web Lock per seat).
 
 import { Netplay, serverAddress } from '../netplay.js';
 import rules, { createSender, readMatch, settle } from '../rules.js';
@@ -16,6 +16,7 @@ import { B } from '../rules/consts.js';
 import { loadSprites, makeLook, releaseSprites } from './render/sprites.js';
 import { loadImg } from './ui/kit.js';
 import { stageUrl } from './data/gods.js';
+import { createStore } from './store.js';
 
 const SERVER = 'ONLINE_SERVER'; // filled in when published
 const STEP = 1000 / 60;
@@ -25,6 +26,9 @@ const SEAT_LIFE = 60 * 60 * 1000;
 const RELOADED = 'ecl-online-reloaded';
 const BUTTONS = B.L | B.M | B.H | B.E | B.THROW | B.MAD | B.SNAP | B.DASH;
 const CODE = /^[BCDFGHJKLMNPQRSTVWXZ]{5}$/;
+const SLOW_FOR = 30;            // frames of a slow connection before it says so
+
+const session = createStore('sessionStorage'), local = createStore('localStorage');
 
 const read = (store, key) => { try { return JSON.parse(store.getItem(key) || 'null'); } catch { return null; } };
 const write = (store, key, v) => { try { if (v === null) store.removeItem(key); else store.setItem(key, JSON.stringify(v)); } catch {} };
@@ -57,26 +61,33 @@ export function createOnline(app) {
     leaving: 0, then: null,
     ended: null, play: null,
     score: [0, 0], again: '', againAt: 0, friendAgain: false, closed: false,
-    slow: [], heldBefore: 0,
+    friendHere: null,      // after a match: still in the room? null: the server hasn't said
+    returning: false,
+    slow: [], heldBefore: 0, slowFor: 0, steadyAt: 0,
   });
 
   // ── seats ──
   function seatsOf(code) {
-    const all = read(localStorage, SEATS) || {};
-    for (const c of Object.keys(all)) for (const p of Object.keys(all[c])) if (!(Date.now() - all[c][p].at < SEAT_LIFE)) { delete all[c][p]; if (!Object.keys(all[c]).length) delete all[c]; }
+    let all = read(local, SEATS);
+    if (!all || typeof all !== 'object') all = {};
+    for (const c of Object.keys(all)) {
+      const seats = all[c] && typeof all[c] === 'object' ? all[c] : {};
+      for (const p of Object.keys(seats)) if (!(Date.now() - seats[p]?.at < SEAT_LIFE)) delete seats[p];
+      if (!Object.keys(seats).length) delete all[c];
+    }
     return { all, mine: all[code] || {} };
   }
   function keepSeat(rec) {
     const { all, mine } = seatsOf(S.code);
     (all[S.code] ||= {})[S.you] = { token: np.token, at: Date.now(), rec: rec || mine[S.you]?.rec || null };
-    write(localStorage, SEATS, all);
+    write(local, SEATS, all);
   }
   function dropSeat(code, side) {
     const { all } = seatsOf(code);
     if (!all[code]) return;
     delete all[code][side];
     if (!Object.keys(all[code]).length) delete all[code];
-    write(localStorage, SEATS, all);
+    write(local, SEATS, all);
   }
   // Hold the lock that says a live tab has this seat. False when another tab has it.
   async function lockSeat(code, side) {
@@ -95,7 +106,7 @@ export function createOnline(app) {
   function record(more = {}) {
     if (!S) return;
     const m = np?.state && readMatch(np.state, np.you);
-    const old = read(sessionStorage, RECORD);
+    const old = read(session, RECORD);
     const seed = np?.seed ?? S.rec?.seed ?? null;
     const same = old && old.code === S.code && old.seed === seed ? old : {};
     const rec = {
@@ -104,13 +115,14 @@ export function createOnline(app) {
       ...(m ? { stage: m.stage, picks: [0, 1].map((i) => (i === np.you ? m.you.god : m.friend.god)) } : {}),
       want: S.want, ...more,
     };
-    write(sessionStorage, RECORD, rec);
+    write(session, RECORD, rec);
     keepSeat(rec);
   }
 
   // ── connecting ──
   function connect() {
-    np = new Netplay({ server: address, rules });
+    np = new Netplay({ server: address, rules, storage: session });
+    hear(np);
     sender = createSender();
     const mine = np, on = (name, fn) => np.on(name, (e) => { if (np === mine) fn(e || {}); });
     on('room', ({ code, you }) => {
@@ -118,14 +130,18 @@ export function createOnline(app) {
       S.code = code; S.you = you; S.roomAt = performance.now(); S.lost = false;
       keepSeat();
       if (!release) lockSeat(code, you);
-      if (S.screen === 'result') { if (S.again === 'connecting') { S.again = 'asked'; S.againAt = performance.now(); np.rematch(); } return; }
+      if (S.ended) { // back in the results' room; a rematch asked for before is asked again
+        watch();
+        if (S.again) { if (S.again !== 'asked') S.againAt = performance.now(); S.again = 'asked'; np.rematch(); }
+        return;
+      }
       if (first && S.asked !== 'resume') { np.ready(); record(); }
       if (first && S.asked === 'create') show('room');
     });
     on('start', ({ resumed }) => {
       const rejoined = resumed;
       S.lost = false; S.goneUntil = 0; S.resumed = rejoined; S.startedAt = performance.now();
-      S.now = []; S.held = []; S.recent = [];
+      S.now = []; S.held = []; S.recent = []; S.heldBefore = 0; S.friendHere = null; steady();
       if (!rejoined) {
         sender.reset();
         S.ended = null; S.play = null; S.loaded = false; S.again = ''; S.friendAgain = false; S.mute = false; S.block = 0;
@@ -142,9 +158,9 @@ export function createOnline(app) {
       record();
       route();
     });
-    on('gone', ({ seconds }) => { S.goneUntil = performance.now() + seconds * 1000; });
-    on('back', () => { S.goneUntil = 0; });
-    on('lost', () => { S.lost = true; });
+    on('gone', ({ seconds }) => { steady(); S.goneUntil = performance.now() + seconds * 1000; });
+    on('back', () => { steady(); S.goneUntil = 0; });
+    on('lost', () => { steady(); S.lost = true; np.pingAt = 0; np.ping = 0; }); // (netplay would wait for the lost ping's answer for ever)
     on('again', () => { S.friendAgain = true; });
     on('end', (end) => {
       settle(np, end);
@@ -156,9 +172,47 @@ export function createOnline(app) {
     });
     on('error', ({ why }) => {
       if (S.leaving) { finishLeaving(); return; }
-      if (S.screen === 'result') { S.again = why === 'unreachable' || why === 'lost' ? 'unreachable' : ''; if (!S.again) S.closed = true; return; }
+      if (S.ended) { if (why !== 'unreachable' && why !== 'lost') { S.closed = true; S.again = ''; } return; } // (comeBack() tries again)
       fail(why);
     });
+  }
+  // One side has just gone or come back: the frames held for that aren't a slow connection.
+  function steady() { S.slow = []; S.slowFor = 0; S.steadyAt = performance.now() + 1500; }
+  // The messages server/index.js adds to gamegen's (netplay.js ignores them).
+  function hear(mine) {
+    const receive = mine.receive;
+    mine.receive = (m) => {
+      receive.call(mine, m);
+      if (np !== mine || !S || m.t !== 'friend' || !S.ended) return;
+      S.friendHere = !!m.here;
+      if (!m.here) S.friendAgain = false;
+    };
+  }
+  // On the results nothing reconnects by itself (netplay's match is over): this does,
+  // so the friend isn't told this player left because of a moment without a network.
+  function watch() {
+    const mine = S, ws = np.ws;
+    ws?.addEventListener('close', (e) => {
+      if (S !== mine || np?.ws !== ws || !S.ended) return;
+      if (e.code === 4002) { S.closed = true; S.again = ''; } else if (e.code !== 4001) comeBack(); // (4001: another tab has the seat)
+    });
+  }
+  async function comeBack(wait = 500) {
+    if (S.returning) return;
+    const mine = S, open = () => np?.ws?.readyState === 1;
+    S.returning = true;
+    for (let i = 0; i < 6; i++) {
+      await sleep(i ? 2500 : wait);
+      if (S !== mine || !S.ended || S.closed || open()) break;
+      np.pingAt = 0; np.ping = 0;
+      const p = np.rejoin();
+      if (!p) { S.closed = true; break; }
+      await p.catch(() => {});
+      if (S !== mine || S.closed || open()) break;
+    }
+    if (S !== mine) return;
+    S.returning = false;
+    if (S.ended && !open() && !S.closed && S.again) S.again = 'unreachable';
   }
   // No answer at all (a server that never replies): the same as not reachable.
   function giveUpSoon() {
@@ -194,8 +248,8 @@ export function createOnline(app) {
     connect();
     giveUpSoon();
     if (token) {
-      write(sessionStorage, 'netplay', { code, token, pick: null, picked: true });
-      write(sessionStorage, RECORD, S.rec);
+      write(session, 'netplay', { code, token, pick: null, picked: true });
+      write(session, RECORD, S.rec);
       if (S.rec) { S.score = S.rec.score || [0, 0]; S.want = S.rec.want || null; S.arrivedAt = 1; }
       S.back = true;
       np.rejoin().catch(() => {});
@@ -205,10 +259,18 @@ export function createOnline(app) {
   // After a reload in a room: back to it, with the match's art fetched first.
   // Returns false when there's nothing to go back to.
   function resume() {
-    const saved = read(sessionStorage, 'netplay');
+    try { return goBack(); } catch (e) { // (whatever was in the storage, the game opens)
+      console.warn('online: no way back into the room', e);
+      try { close(); } catch { np = null; S = null; }
+      forget();
+      return false;
+    }
+  }
+  function goBack() {
+    const saved = read(session, 'netplay');
     const link = invited();
-    if (!available || !saved || !saved.code || !saved.token || (link && link !== saved.code)) { forget(); return false; }
-    const rec = read(sessionStorage, RECORD);
+    if (!available || !saved || !CODE.test(saved.code) || typeof saved.token !== 'string' || (link && link !== saved.code)) { forget(); return false; }
+    const rec = read(session, RECORD);
     const r = rec && rec.code === saved.code ? rec : null;
     begin('resume');
     if (r) { S.score = r.score || [0, 0]; S.want = r.want || null; S.you = r.you | 0; S.rec = r; }
@@ -232,10 +294,10 @@ export function createOnline(app) {
       connect();
       giveUpSoon();
       (np.rejoin() || Promise.reject()).catch(() => {});
-    })();
+    })().catch(() => { if (S === mine) { close(); app.go(app.screens.title()); } });
     return true;
   }
-  function forget() { write(sessionStorage, 'netplay', null); write(sessionStorage, RECORD, null); }
+  function forget() { write(session, 'netplay', null); write(session, RECORD, null); }
 
   // ── leaving ──
   function close() { // let go of everything, at once
@@ -252,6 +314,9 @@ export function createOnline(app) {
     if (!S) { then(); return; }
     if (S.leaving) return;
     S.then = then;
+    // The server ends the match at once, for the friend. One that doesn't know the
+    // message reads the leaving presses instead (while paused there are none: 30 s).
+    if (np?.status === 'playing' || np?.status === 'paused') np.send({ t: 'leave' });
     if (np?.status === 'playing' && np.state) { sender.leave(); S.leaving = performance.now(); return; }
     finishLeaving();
   }
@@ -265,9 +330,9 @@ export function createOnline(app) {
     }
     // A reload while the server can't be reached keeps the seat, to try again.
     if (S.asked === 'resume' && !S.code && why === 'unreachable') {
-      const keep = [read(sessionStorage, 'netplay'), read(sessionStorage, RECORD), read(localStorage, SEATS)];
+      const keep = [read(session, 'netplay'), read(session, RECORD), read(local, SEATS)];
       close();
-      write(sessionStorage, 'netplay', keep[0]); write(sessionStorage, RECORD, keep[1]); write(localStorage, SEATS, keep[2]);
+      write(session, 'netplay', keep[0]); write(session, RECORD, keep[1]); write(local, SEATS, keep[2]);
       o.was = 'resume';
     } else close();
     app.go(app.screens.onlineProblem(o));
@@ -298,8 +363,12 @@ export function createOnline(app) {
     const w = S.want;
     const ok = sender.tick(np, { buttons, pick: w && { ...w, seen: !!save.data.horrorSeen[w.god] }, loaded: S.loaded, away });
     if (!away && (ok || S.mute || np.status === 'paused')) input.endFrame();
-    S.slow.push(np.held.waiting > S.heldBefore ? 1 : 0); S.heldBefore = np.held.waiting;
-    if (S.slow.length > 90) S.slow.shift();
+    // Slow: 8 of the last 90 frames held for the friend's presses, or a slow answer. Not
+    // while the fight opens (loading makes both sides wait), and not for a moment only.
+    const fighting = np.state?.phase === 'fight' && np.state.sim.frame > 60 && performance.now() > S.steadyAt;
+    if (fighting) { S.slow.push(np.held.waiting > S.heldBefore ? 1 : 0); if (S.slow.length > 90) S.slow.shift(); }
+    S.heldBefore = np.held.waiting;
+    S.slowFor = fighting && (np.ping > 250 || S.slow.reduce((a, b) => a + b, 0) >= 8) ? S.slowFor + 1 : 0;
     take();
   }
 
@@ -371,7 +440,7 @@ export function createOnline(app) {
   // The match is over: end.winner is the server's, always.
   function finish(end) {
     const m = np.state && readMatch(np.state, np.you);
-    const rec = read(sessionStorage, RECORD) || S.rec || {};
+    const rec = read(session, RECORD) || S.rec || {};
     const you = S.you, w = end.winner;
     const begun = m ? !!m.sim : rec.seed ? !!rec.gods : true; // a leave before the fight isn't a win
     const left = m?.left === 'friend' || (end.why === 'forfeit' && w === you);
@@ -391,8 +460,7 @@ export function createOnline(app) {
     const seed = np.seed ?? rec.seed ?? null;
     if (rec.ended?.shown && rec.ended.seed === seed) S.ended = rec.ended.shown;
     record({ ended: { seed, shown: S.ended } });
-    const ws = np.ws, mine = S;
-    ws?.addEventListener('close', (e) => { if (S === mine && np?.ws === ws && e.code === 4002) S.closed = true; });
+    watch();
     // The fight's own screen plays on to the winner's pose, then asks for the results.
     if (S.screen === 'fight') {
       if (m?.sim?.match.over) S.play = { state: structuredClone(np.state), frame: np.frame };
@@ -406,10 +474,8 @@ export function createOnline(app) {
     if (S.want) S.want.locked = false;
     S.againAt = performance.now();
     if (np.ws?.readyState === 1) { S.again = 'asked'; np.rematch(); return; }
-    S.again = 'connecting';
-    const p = np.rejoin();
-    if (!p) { S.closed = true; S.again = ''; return; }
-    p.catch(() => {});
+    S.again = 'connecting'; // 'room' then asks for it
+    comeBack(0);
   }
 
   // ── the hidden page ──
@@ -463,7 +529,7 @@ export function createOnline(app) {
   async function reload(code) {
     const pwa = window.gamePwa;
     if (code) setInvite(code);
-    const tried = +(read(sessionStorage, RELOADED) || 0);
+    const tried = +(read(session, RELOADED) || 0);
     if (pwa && pwa.state !== 'dev' && pwa.state !== 'none') {
       pwa.registerWorker?.();
       const until = performance.now() + 45000, wait = () => performance.now() < until;
@@ -473,7 +539,7 @@ export function createOnline(app) {
       while (pwa.state === 'checking' && wait()) await sleep(200);
       if (pwa.ready && pwa.restart(() => save.write())) await sleep(12000);
     } else if (!(Date.now() - tried < 5 * 60 * 1000)) {
-      write(sessionStorage, RELOADED, Date.now());
+      write(session, RELOADED, Date.now());
       await sleep(600); // (long enough to read)
       location.reload();
       await sleep(12000);
@@ -498,6 +564,7 @@ export function createOnline(app) {
     get againFor() { return S ? (performance.now() - S.againAt) / 1000 : 0; },
     get friendAgain() { return !!S?.friendAgain; },
     get closed() { return !!S?.closed; },
+    get friendHere() { return S?.friendHere ?? null; },
     get arrived() { return !!S && performance.now() - S.arrivedAt < 3500 && S.arrivedAt > 1; },
     // Picking: the match's view of both, with this player's own choice as it is now.
     picking() {
@@ -514,7 +581,7 @@ export function createOnline(app) {
     playOn() { if (S.play) rules.step(S.play.state, [0, 0], S.play.frame++); },
     // The Leave panel and the bug form: the fight gets no presses, and what is held stays out until let go.
     mute(on) { if (S) S.mute = on; },
-    get slow() { return !!np && (np.ping > 250 || (S?.slow.reduce((a, b) => a + b, 0) || 0) >= 8); },
+    get slow() { return !!S && S.slowFor >= SLOW_FOR; },
     debug: () => (np ? { status: np.status, code: np.code, you: np.you, frame: np.frame, confirmed: np.confirmed(), ping: np.ping, quality: np.quality, held: { ...np.held }, screen: S?.screen, score: S?.score.slice(), ended: S?.ended, again: S?.again } : { status: S ? 'connecting' : 'idle', available }),
     debugMatch: () => (np?.state ? JSON.parse(JSON.stringify(np.state)) : null),
     drop: () => np?.ws?.close(), // tests: the connection, cut

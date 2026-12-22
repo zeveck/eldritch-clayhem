@@ -6,6 +6,7 @@
 import { STAGES, STAGE_ORDER, stageUrl, godInfo, portraitUrl } from '../data/gods.js';
 import { PAL, FONT, TITLE, backdrop, cover, clay, text, para, prompts, contain, rr, shade, spiral, img, loadImg, wrap, FOOT } from '../ui/kit.js';
 import { createMenu } from '../ui/menu.js';
+import { createGuard } from '../ui/guard.js';
 import { loadSprites, spritesFor, makeLook, drawFrame, releaseSprites } from '../render/sprites.js';
 import { drawIdle, idleHeight } from '../ui/preview.js';
 import { loadProp, drawPropAt } from '../render/props.js';
@@ -145,12 +146,17 @@ export function vsScreen(app, o) {
 // o: { gods: [g1, g2], looks, winner (0/1/null), labels, quote?, title?, buttons: [{ label, pick }], stage, perfect }
 // Online also: note (why it ended, under the title), drawText (instead of "Nobody kept their
 // mind."), and live(items) → { score, status }: called every frame, it may change the buttons.
+// The focus never moves by itself onto another button that's still there: a button that
+// stops working keeps it (pressing does nothing), and one that goes hands it to the first.
 export function resultsScreen(app, o) {
   const { ctx, nav, audio } = app;
   let t = 0;
   const w = o.winner;
-  const menu = createMenu(o.buttons.map((b, i) => ({ ...b, id: i })), { x: 640, y: 560, w: 300, h: 50, gap: 14, cols: Math.min(3, o.buttons.length), colGap: 18, font: 24 });
+  const menu = createMenu(o.buttons.map((b, i) => ({ ...b, id: i })), { x: 640, y: 560, w: 300, h: 50, gap: 14, cols: Math.min(3, o.buttons.length), colGap: 18, font: 24, pack: o.buttons.length <= 3 });
   menu.onMove = () => audio.play('menu-move');
+  // Nothing counts until the buttons held from the fight, or from the last press, are let go.
+  const guard = createGuard(nav, { quiet: 8 });
+  const look = () => menu.items.map((i) => `${i.label}/${!!i.disabled}/${!!i.hidden}`).join();
   const draw = w === null;
   const gw = draw ? null : o.gods[w];
   const gl = draw ? null : o.gods[1 - w];
@@ -163,12 +169,14 @@ export function resultsScreen(app, o) {
     update() {
       t++;
       if (o.live) {
+        const was = look();
         live = o.live(menu.items);
-        if (menu.items[menu.focus].disabled) menu.move(1);
+        if (menu.items[menu.focus].hidden) menu.focus = 0;
+        if (t > 1 && look() !== was) guard.arm(12); // (the buttons just changed)
       }
+      const pick = menu.update(guard.pass());
       if (t < 30) return;
-      const pick = menu.update(nav);
-      if (pick && pick !== 'back') { audio.play('menu-confirm'); pick.pick(); }
+      if (pick && pick !== 'back') { guard.arm(12); audio.play('menu-confirm'); pick.pick(); }
       else if (pick === 'back' && o.back) { audio.play('menu-back'); o.back(); }
     },
     render() {

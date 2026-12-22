@@ -18,6 +18,7 @@ import { sigil } from '../ui/menu.js';
 
 const CELL = 128, GAP = 12, X0 = 640 - (3 * CELL + 2 * GAP) / 2, Y0 = 150;
 const COLS = [PAL.green, PAL.lilac];
+const NAMES = { light: 'Light', medium: 'Medium', heavy: 'Heavy', eldritch: 'Eldritch', throw: 'Throw', madness: 'Madness', snap: 'Snap Out' };
 
 export function selectScreen(app, o) {
   const { ctx, nav, audio, input, save } = app;
@@ -249,20 +250,23 @@ export function selectScreen(app, o) {
   // Online: a friend by link may never have seen the controls.
   function drawControls() {
     const G = (a) => glyphFor(input, nav, 0, a);
-    const back = net.you === 0 ? 'left' : 'right';
-    const dir = (a) => (G('up').key ? { key: input.controls.solo.keys(a)[0] } : { pad: a === 'left' ? 14 : 15, fam: G('up').fam });
-    clay(ctx, 414, 572, 452, 104, { fill: 'rgba(18,14,34,0.72)', r: 16, lw: 3 });
-    const cells = [
-      [[dir('left'), dir('right')], 'Move'], [[G('light')], 'Light'], [[G('eldritch')], 'Eldritch'],
-      [[dir(back)], 'Block (hold)'], [[G('medium')], 'Medium'], [[G('madness')], 'Madness'],
-      [[G('throw')], 'Throw'], [[G('heavy')], 'Heavy'], [[G('snap')], 'Snap Out'],
+    const pad = !G('up').key, back = net.you === 0 ? 'left' : 'right', fwd = net.you === 0 ? 'right' : 'left';
+    const dir = (a) => (pad ? { pad: { up: 12, down: 13, left: 14, right: 15 }[a], fam: G('up').fam } : { key: input.controls.solo.keys(a)[0] });
+    clay(ctx, 402, 566, 476, 112, { fill: 'rgba(18,14,34,0.72)', r: 16, lw: 3 });
+    text(ctx, 'In the fight', 418, 590, { font: FONT(17, 700), color: PAL.yellow });
+    const rows = [ // [x, line, glyphs, words]
+      [418, 1, [dir('up'), dir('left'), dir('down'), dir('right')], 'Move, jump, crouch'],
+      [418, 2, [dir(back)], 'Hold back to block'],
+      [418, 3, [dir(fwd), dir(fwd)], 'Double-tap to dash'],
+      ...['light', 'medium', 'heavy', 'eldritch'].map((a, i) => [662, i, [G(a)], NAMES[a]]),
+      ...['throw', 'madness', 'snap'].map((a, i) => [762, i, [G(a)], NAMES[a]]),
+      ...(pad ? [[762, 3, [G('dash')], 'Dash']] : []),
     ];
-    const col = [428, 592, 722];
-    cells.forEach(([gl, words], i) => {
-      let x = col[i % 3]; const y = 580 + Math.floor(i / 3) * 31;
-      for (const g of gl) x += (g.key ? keycap(ctx, g.key, x, y, 25) : padGlyph(ctx, g.fam, g.pad, x, y, 25)) + 4;
-      text(ctx, words, x + 4, y + 18, { font: FONT(16, 600), color: PAL.bone });
-    });
+    for (const [x0, line, gl, words] of rows) {
+      let x = x0; const y = 574 + line * 25;
+      for (const g of gl) x += (g.key ? keycap(ctx, g.key, x, y, 21) : padGlyph(ctx, g.fam, g.pad, x, y, 21)) + 3;
+      text(ctx, words, x + 4, y + 16, { font: FONT(15, 600), color: PAL.bone, maxW: (x0 < 600 ? 654 : x0 < 700 ? 758 : 874) - x - 4 });
+    }
   }
   function drawSide(p) {
     if (net && cur[p] < 0) { // the friend hasn't looked at a god yet

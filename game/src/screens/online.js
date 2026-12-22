@@ -6,6 +6,7 @@
 
 import { PAL, FONT, TITLE, backdrop, clay, text, para, prompts, shade, FOOT } from '../ui/kit.js';
 import { createMenu, sigil } from '../ui/menu.js';
+import { createGuard } from '../ui/guard.js';
 import { choiceScreen } from './front.js';
 import { selectScreen } from './select.js';
 import { vsScreen, resultsScreen, pickQuote } from './match.js';
@@ -19,10 +20,10 @@ const toOnline = (app) => app.go(app.screens.online());
 export function onlineMenuScreen(app) {
   return choiceScreen(app, {
     title: 'Play online', name: 'online', music: 'title',
-    subtitle: 'Fight a friend on their own computer. Make a room and send them the link.',
+    subtitle: 'Make a room and send your friend the link, or join theirs.',
     items: [
       { label: 'Make a room', hint: 'You get a five-letter code and a link to send.', pick: () => app.online.create() },
-      { label: 'Join a room', hint: 'Type the code your friend gave you.', pick: () => app.go(app.screens.onlineJoin()) },
+      { label: 'Join a room', hint: 'You need the five-letter code your friend gave you.', pick: () => app.go(app.screens.onlineJoin()) },
       { label: 'Back', pick: () => toVersus(app) },
     ],
     back: () => toVersus(app),
@@ -44,33 +45,52 @@ function tiles(ctx, code, y, { size = 104, cursor = -1, t = 0, shake = 0 } = {})
 }
 
 // ── over any online screen: the friend gone, our own connection lost, "Leave the room?" ──
+// The first two come up by themselves, mid-attack in a fight, where Light is Confirm: so
+// nothing is focused, nothing counts until all is let go (ui/guard.js), then a direction
+// reaches Leave (Escape goes straight on), and leaving is asked about.
 function createOverlay(app, { fight = false } = {}) {
   const { ctx, nav, audio, online } = app;
-  let asking = null, menu = null, kind = '', t = 0;
-  const leaveMenu = (y) => { const m = createMenu([{ id: 'leave', label: 'Leave' }], { x: 640, y, w: 260, h: 52, font: 26 }); m.onMove = () => {}; return m; };
-  const state = () => (online.leaving ? 'leaving' : online.lost ? 'lost' : online.goneFor !== null ? 'gone' : asking ? 'ask' : '');
+  let asking = null, menu = null, was = '';
+  const guard = createGuard(nav);
+  // What is wrong by itself; the question it led to goes away with it.
+  const trouble = () => (online.lost ? 'lost' : online.goneFor !== null ? 'gone' : '');
+  const state = () => {
+    const now = trouble();
+    if (asking?.from && asking.from !== now) asking = null;
+    return online.leaving ? 'leaving' : asking && asking.from === now ? 'ask' : now;
+  };
+  function ask({ title = 'Leave the room?', words = 'The match with your friend ends.', from = '' } = {}) {
+    const m = createMenu([{ id: 'stay', label: 'Stay' }, { id: 'leave', label: 'Leave' }], { x: 640, y: 380, w: 300, h: 52, gap: 14, font: 26 });
+    m.onMove = () => audio.play('menu-move');
+    asking = { menu: m, title, words, from };
+  }
+  const outcome = () => (!fight ? 'The match with your friend ends.' : trouble() === 'gone' ? `Stay, and you win if they aren't back in ${online.goneFor}.` : 'Your friend wins.');
   return {
     get kind() { return state(); },
-    ask() {
-      asking = createMenu([{ id: 'stay', label: 'Stay' }, { id: 'leave', label: 'Leave' }], { x: 640, y: 380, w: 300, h: 52, gap: 14, font: 26 });
-      asking.onMove = () => audio.play('menu-move');
-    },
+    ask,
     // True while it has the controls.
     update() {
-      t++;
       const k = state();
-      if (k !== kind) { kind = k; menu = k === 'lost' || k === 'gone' ? leaveMenu(400) : null; t = 0; }
+      if (k !== was) {
+        was = k;
+        if (k === 'ask' && !asking.from) guard.arm(0, 8); else guard.arm(); // (a question the player asked for: sooner)
+        menu = null;
+        if (k === 'lost' || k === 'gone') { menu = createMenu([{ id: 'leave', label: 'Leave' }], { x: 640, y: 414, w: 260, h: 52, font: 26 }); menu.focus = -1; menu.onMove = () => audio.play('menu-move'); }
+      }
       if (!k) return false;
       if (k === 'leaving') return true;
+      const now = guard.pass();
       if (k === 'ask') {
-        const pick = asking.update(nav);
+        const pick = asking.menu.update(now);
         if (pick === 'back' || pick?.id === 'stay') { asking = null; audio.play('menu-back'); }
         else if (pick?.id === 'leave') { audio.play('menu-confirm'); asking = null; online.leave(); }
         return true;
       }
-      if (t < (fight ? 30 : 10)) return true; // (someone mashing attack hasn't chosen to leave)
-      const pick = menu.update(nav);
-      if (pick && pick !== 'back') { audio.play('menu-confirm'); online.leave(); }
+      // (Medium is Back too: only Escape itself, or a controller's Start, asks)
+      const out = now.events.some((e) => e.esc || e.a === 'start');
+      const events = now.events.filter((e) => e.a !== 'back').map((e) => (menu.focus < 0 && /^(up|left|right)$/.test(e.a) ? { ...e, a: 'down' } : e));
+      const pick = menu.update({ events, from: now.from, mouse: now.mouse });
+      if (out || pick) { audio.play('menu-confirm'); ask({ title: 'Leave the match?', words: outcome, from: k }); }
       return true;
     },
     draw() {
@@ -78,20 +98,27 @@ function createOverlay(app, { fight = false } = {}) {
       if (!k) return;
       shade(ctx, k === 'leaving' ? 0.5 : 0.62);
       if (k === 'leaving') { text(ctx, 'Leaving…', 640, 370, { font: TITLE(56), color: PAL.yellow, align: 'center', stroke: PAL.abyss, lw: 8 }); return; }
-      const h = k === 'ask' ? 350 : 304;
+      const h = k === 'ask' ? 350 : 318;
       clay(ctx, 270, 218, 740, h, { fill: 'rgba(42,35,80,0.97)', glow: 'rgba(224,192,64,0.35)', r: 24 });
       if (k === 'ask') {
-        text(ctx, 'Leave the room?', 640, 290, { font: TITLE(52), color: PAL.yellow, align: 'center' });
-        text(ctx, 'The match with your friend ends.', 640, 340, { font: FONT(24, 500), align: 'center' });
-        asking.draw(ctx);
+        text(ctx, asking.title, 640, 290, { font: TITLE(52), color: PAL.yellow, align: 'center' });
+        text(ctx, typeof asking.words === 'function' ? asking.words() : asking.words, 640, 340, { font: FONT(24, 500), align: 'center', maxW: 700 });
+        asking.menu.draw(ctx);
       } else {
-        text(ctx, k === 'lost' ? 'Reconnecting…' : 'Waiting for your friend to come back…', 640, 292, { font: TITLE(k === 'lost' ? 56 : 42), color: PAL.yellow, align: 'center', maxW: 700 });
-        text(ctx, k === 'lost' ? 'Your connection dropped. The room keeps your place for 30 seconds.' : `${online.goneFor}`, 640, k === 'lost' ? 348 : 368, { font: k === 'lost' ? FONT(22, 500) : FONT(58, 700), align: 'center', maxW: 700 });
+        text(ctx, k === 'lost' ? 'Reconnecting…' : 'Waiting for your friend to come back…', 640, k === 'lost' ? 298 : 284, { font: TITLE(k === 'lost' ? 56 : 42), color: PAL.yellow, align: 'center', maxW: 700 });
+        if (k === 'lost') text(ctx, 'Your connection dropped. The room keeps your place for 30 seconds.', 640, 354, { font: FONT(22, 500), align: 'center', maxW: 700 });
+        else {
+          text(ctx, `${online.goneFor}`, 640, 352, { font: FONT(56, 700), align: 'center' });
+          text(ctx, fight ? 'If they don\'t, you win.' : 'If they don\'t, the match ends.', 640, 388, { font: FONT(22, 500), align: 'center' });
+        }
         menu?.draw(ctx);
       }
-      prompts(ctx, [[nav.glyph('confirm'), 'Select'], ...(k === 'ask' ? [[nav.glyph('back'), 'Stay']] : [])], 640, 218 + h - 40, { h: 24 });
+      const G = (a) => nav.glyph(a);
+      const row = k === 'ask' ? [[G('confirm'), 'Select'], [G('back'), 'Stay']]
+        : menu?.focus === 0 ? [[G('confirm'), 'Leave']] : [[G('start'), 'Leave']];
+      prompts(ctx, row, 640, 218 + h - 40, { h: 24 });
     },
-    buttons: () => (state() === 'ask' ? asking.buttons() : menu?.buttons() || null),
+    buttons: () => (state() === 'ask' ? asking.menu.buttons() : menu?.buttons() || null),
   };
 }
 export { createOverlay };
@@ -224,11 +251,12 @@ export function joinScreen(app, o = {}) {
     render() {
       backdrop(ctx, t);
       text(ctx, 'Join a room', 640, 100, { font: TITLE(68), color: PAL.yellow, align: 'center', stroke: PAL.abyss, lw: 9 });
-      text(ctx, 'Type the code your friend gave you, or paste their link', 640, 146, { font: FONT(23, 500), align: 'center' });
+      const onPad = nav.last.kind === 'pad';
+      text(ctx, onPad ? 'Pick the letters of the code your friend gave you' : 'Type the code your friend gave you, or paste their link', 640, 146, { font: FONT(23, 500), align: 'center' });
       tiles(ctx, code, 180, { size: 112, cursor: code.length < 5 ? code.length : -1, t, shake });
       if (say) text(ctx, say, 640, 348, { font: FONT(20, 600), color: PAL.yellow, align: 'center' });
       menu.draw(ctx);
-      text(ctx, 'With a mouse or a controller, pick the letters here.', 640, 604, { font: FONT(18, 500), color: PAL.dim, align: 'center' });
+      if (!onPad) text(ctx, 'With a mouse or a controller, pick the letters here.', 640, 604, { font: FONT(18, 500), color: PAL.dim, align: 'center' });
       prompts(ctx, [[nav.glyph('confirm'), nav.last.kind === 'pad' ? 'Pick' : 'Join'], [nav.glyph('back'), 'Back'], ...(nav.last.kind === 'pad' ? [] : [[{ key: 'Backspace' }, 'Delete']])], 640, FOOT, { h: 24 });
     },
     buttons: () => menu.buttons(),
@@ -270,7 +298,7 @@ export function problemScreen(app, o) {
   const back = { label: 'Back', pick: () => toOnline(app) };
   const make = { label: 'Make a room', pick: () => online.create() };
   const again = { label: 'Try again', pick: () => (o.was === 'resume' ? online.resume() || toOnline(app) : o.code ? online.join(o.code) : online.create()) };
-  const enter = { label: 'Type a code', pick: () => app.go(app.screens.onlineJoin()) };
+  const enter = { label: 'Enter a code', pick: () => app.go(app.screens.onlineJoin()) };
   const inRoom = o.was === 'in';
   const P = {
     unreachable: ['Online play isn\'t available right now', `Try again later. ${playAlone}`, [again, back]],
@@ -280,10 +308,11 @@ export function problemScreen(app, o) {
     over: ['That match is over', 'Ask your friend for a new room, or make one and send them the link.', [make, enter, back]],
     busy: ['Too many new rooms', 'A lot of rooms were just made from here. Try again in a minute.', [again, back]],
     update: ['A new version is out', 'Your copy of the game is out of date: reload to play online.', [{ label: 'Reload', pick: () => app.go(updateScreen(app, o)) }, back]],
-    lost: ['Lost the connection', 'The room kept your place for 30 seconds. Make a new room to play again.', [make, back]],
+    lost: ['Lost the connection', 'The room kept your place for 30 seconds.', [make, back]],
   };
   const [title, subtitle, items] = P[o.why] || P.unreachable;
-  return choiceScreen(app, { name: 'online-problem', title, subtitle, items, back: back.pick, music: 'title' });
+  // (lost mid-fight: it comes up while the player is attacking)
+  return choiceScreen(app, { name: 'online-problem', title, subtitle, items, back: back.pick, music: 'title', guarded: inRoom });
 }
 
 function updateScreen(app, o) {
@@ -367,23 +396,31 @@ export function onlineResultsScreen(app, o) {
   const { online, audio } = app;
   const you = online.you, won = o.winner === you, none = o.winner !== 0 && o.winner !== 1;
   let heard = false;
-  const leave = () => online.leave();
+  const ov = createOverlay(app);
+  // Asked for a rematch and still waiting for the answer: leaving is asked about.
+  const maybeGone = () => online.againFor > (online.friendHere ? 60 : 20);
+  const pending = () => (online.again === 'asked' || online.again === 'connecting') && online.friendHere !== false && !online.closed && !maybeGone();
+  const leave = () => { if (pending()) ov.ask({ title: 'Leave the room?', words: 'You asked your friend for a rematch.' }); else online.leave(); };
+  const rematch = () => online.rematch(false);
   const live = (items) => {
     const [a, b] = online.score;
-    const again = online.again, gone = o.friendLeft || online.closed;
+    // Gone: the server says so, or (one that doesn't say) this is why the match ended.
+    const again = online.again, here = online.friendHere, asked = again === 'asked' || again === 'connecting';
+    const late = asked && maybeGone();
+    const gone = online.closed || here === false || (here === null && o.friendLeft) || late;
     const [first, second, last] = items;
     let status = '';
     if (gone) {
       first.label = 'Make a new room'; first.disabled = false; first.pick = () => online.create();
       second.hidden = second.disabled = true;
-      if (online.closed) status = 'The room has closed.';
-    } else if (again === 'asked' || again === 'connecting') {
-      first.disabled = second.disabled = true;
-      status = again === 'connecting' ? 'Reconnecting…' : online.againFor > 20 ? 'They may have gone.' : 'Waiting for your friend…';
+      status = online.closed ? 'The room has closed.' : here === false || o.friendLeft ? (o.friendLeft ? '' : 'Your friend left.') : 'They may have gone.';
     } else {
-      first.disabled = second.disabled = false;
-      if (again === 'unreachable') status = 'Can\'t reach the room. Try again.';
+      first.label = 'Rematch'; first.pick = rematch; second.hidden = false;
+      first.disabled = second.disabled = asked;
+      if (asked) status = again === 'connecting' ? 'Reconnecting…' : 'Waiting for your friend…';
+      else if (again === 'unreachable') status = 'Can\'t reach the room. Try again.';
       else if (online.friendAgain) { status = 'Your friend wants a rematch!'; if (!heard) { heard = true; audio.play('unlock'); } }
+      else if (o.friendLeft) status = 'Your friend is back.';
     }
     last.disabled = false;
     return { score: a || b || o.begun ? `You ${a} – ${b} Friend` : '', status };
@@ -395,11 +432,17 @@ export function onlineResultsScreen(app, o) {
     drawText: o.winner === 'draw' && o.begun ? undefined : '', humanLost: !won,
     quote: none ? '' : pickQuote(o.gods[o.winner]),
     buttons: [
-      { label: 'Rematch', pick: () => online.rematch(false) },
+      { label: 'Rematch', pick: rematch },
       { label: 'Change god', pick: () => online.rematch(true) },
       { label: 'Leave', pick: leave },
     ],
     live,
   });
-  return { ...inner, name: 'online-results', online: true, render: inner.render, sub: () => ({ ...o, again: online.again, friendAgain: online.friendAgain, closed: online.closed, score: online.score.slice() }) };
+  return {
+    ...inner, name: 'online-results', online: true,
+    update() { if (!ov.update()) inner.update(); },
+    render() { inner.render(); ov.draw(); },
+    buttons: () => ov.buttons() || inner.buttons(),
+    sub: () => ({ ...o, again: online.again, friendAgain: online.friendAgain, closed: online.closed, friendHere: online.friendHere, overlay: ov.kind, score: online.score.slice() }),
+  };
 }

@@ -4,18 +4,17 @@
 // The presses, and which events are certain, are ../online.js's business.
 // screens/battle.js is the local fight.
 
-import { B } from '../../rules/consts.js';
 import { createFightRenderer } from '../render/fight.js';
 import { makeLook, releaseSprites } from '../render/sprites.js';
 import { stageUrl, STAGES } from '../data/gods.js';
-import { PAL, FONT, clay, text, para, keycap, padGlyph, padGlyphWidth } from '../ui/kit.js';
+import { PAL, FONT, clay, text, para, prompts, keycap, padGlyph, padGlyphWidth } from '../ui/kit.js';
 import { createMenu } from '../ui/menu.js';
+import { createGuard } from '../ui/guard.js';
 import { createMoveListView } from '../ui/movelist.js';
 import { glyphFor, promptDevice } from '../ui/glyphs.js';
 import { padName } from '../input.js';
 import { createOverlay } from './online.js';
 
-const ATTACKS = B.L | B.M | B.H | B.E | B.THROW | B.MAD | B.SNAP | B.DASH;
 const TIP_FRAMES = 420;
 
 export function onlineBattle(app) {
@@ -40,14 +39,15 @@ export function onlineBattle(app) {
   app.music(STAGES[m.stage]?.music || 'rlyeh');
 
   let t = 0, endT = 0, done = false, fxHeld = false, lastHorrorCall = -999, drawn = null;
-  let panel = null;       // { menu, t, armed, moves }
+  let panel = null;       // { menu, guard, moves }
   const ov = createOverlay(app, { fight: true });
   const usedPads = new Set(nav.last.kind === 'pad' ? [nav.last.index] : []);
   let unplugged = null;   // { pad, t }
   // A newcomer's three tips, as small plates in round 1.
   let tipT = save.data.tips ? -1 : 0;
-  // The first time ever maddened online: the larger Snap Out plate, until that Madness ends.
-  let bigPlate = !save.data.onlineMad, bigShown = false;
+  // The first time ever maddened online: the larger Snap Out plate, until that Madness ends for certain
+  // (it shows from the predicted match, a few frames before the certain one is maddened).
+  let bigPlate = !save.data.onlineMad, surelyMad = false;
 
   // ── sounds, announcer, rumble ──
   function happened(evs, s) {
@@ -78,13 +78,12 @@ export function onlineBattle(app) {
   function openPanel() {
     const menu = createMenu([{ id: 'keep', label: 'Keep fighting' }, { id: 'moves', label: 'Move List' }, { id: 'leave', label: 'Leave' }], { x: PX, y: 366, w: 270, h: 48, gap: 10, font: 24 });
     menu.onMove = () => audio.play('menu-move');
-    panel = { menu, t: 0, armed: false, moves: null };
+    panel = { menu, guard: createGuard(nav, { quiet: 1 }), moves: null };
     online.mute(true);
     audio.play('menu-confirm');
   }
   function closePanel() { panel = null; online.mute(false); audio.play('menu-back'); }
   function panelUpdate() {
-    panel.t++;
     // (battle.js's rule: Escape / Start is system(), not a menu event)
     let events = nav.events.filter((e) => !e.esc && e.a !== 'start');
     if (panel.moves) {
@@ -92,9 +91,10 @@ export function onlineBattle(app) {
       return;
     }
     // Someone mashing attack hasn't chosen anything: half a second, and all buttons let go once.
-    if (!panel.armed && panel.t >= 30 && !(input.bits(0) & ATTACKS)) { panel.armed = true; events = events.filter((e) => /^(up|down)$/.test(e.a)); }
-    if (!panel.armed) events = events.filter((e) => /^(up|down)$/.test(e.a));
-    const pick = panel.menu.update({ events, from: nav.from, mouse: panel.armed ? nav.mouse : { ...nav.mouse, clicked: null } });
+    // (It opened because they asked for it, so the arrows work at once.)
+    const now = panel.guard.pass();
+    if (!panel.guard.ready) events = events.filter((e) => /^(up|down)$/.test(e.a));
+    const pick = panel.menu.update({ events, from: nav.from, mouse: now.mouse });
     if (pick === 'back' || pick?.id === 'keep') closePanel();
     else if (pick?.id === 'moves') {
       audio.play('menu-confirm');
@@ -111,17 +111,17 @@ export function onlineBattle(app) {
       text(ctx, 'The fight is still going!', 147, 703, { font: FONT(18, 700), align: 'center' });
       return;
     }
-    clay(ctx, PX - 180, 300, 360, 296, { fill: 'rgba(27,21,48,0.93)', r: 22, glow: 'rgba(216,84,74,0.4)' });
+    clay(ctx, PX - 180, 300, 360, 330, { fill: 'rgba(27,21,48,0.93)', r: 22, glow: 'rgba(216,84,74,0.4)' });
     text(ctx, 'The fight is still going!', PX, 342, { font: FONT(24, 700), color: PAL.yellow, align: 'center' });
     panel.menu.draw(ctx);
-    text(ctx, 'If you leave, your friend wins.', PX, 566, { font: FONT(18, 500), color: PAL.dim, align: 'center' });
+    text(ctx, 'If you leave, your friend wins.', PX, 562, { font: FONT(18, 500), color: PAL.dim, align: 'center' });
+    prompts(ctx, [[nav.glyph('confirm'), 'Select'], [nav.glyph('start'), 'Close']], PX, 586, { h: 24, gap: 24 });
   }
 
   // ── small things over the fight ──
   const glyph = (g, x, y, h) => (g.key ? keycap(ctx, g.key, x, y, h) : padGlyph(ctx, g.fam, g.pad, x, y, h));
   R.plate = (i, cx, y) => {
     if (i !== you || !bigPlate) return false;
-    bigShown = true;
     // the box hangs from the compass, inside the screen
     const w = 330, x = i === 0 ? 80 : 1200 - w, k = 1 + 0.04 * Math.sin(Math.floor(t / 5) * 0.9);
     clay(ctx, x, y - 4, w, 124, { fill: 'rgba(90,30,60,0.95)', edge: PAL.yellow, r: 18, lw: 4, glow: 'rgba(224,192,64,0.6)' });
@@ -154,13 +154,16 @@ export function onlineBattle(app) {
     text(ctx, words, gx + 6, 684, { font: FONT(19, 600), maxW: x + w - gx - 20 });
   }
   function drawLight() {
-    const slow = online.slow;
+    const slow = online.slow, weak = slow || online.lost;
     ctx.save();
-    ctx.fillStyle = slow ? '#e8a030' : '#6cc07a'; ctx.strokeStyle = PAL.abyss; ctx.lineWidth = 3;
-    ctx.beginPath(); ctx.ellipse(640, 108, 9, 7.5, 0.3, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
-    ctx.fillStyle = 'rgba(255,255,255,0.45)'; ctx.beginPath(); ctx.ellipse(637, 105.5, 3, 2, 0.3, 0, Math.PI * 2); ctx.fill();
+    ctx.strokeStyle = PAL.abyss; ctx.lineWidth = 4; ctx.lineJoin = 'round';
+    for (let i = 0; i < 4; i++) { // signal bars, clear of the round pips above
+      const h = 6 + i * 4, x = 624 + i * 8.5;
+      ctx.beginPath(); ctx.roundRect(x, 126 - h, 6, h, 2);
+      ctx.stroke(); ctx.fillStyle = weak ? (i ? 'rgba(90,80,110,0.9)' : '#e8a030') : '#6cc07a'; ctx.fill();
+    }
     ctx.restore();
-    if (slow) text(ctx, 'Slow connection', 640, 134, { font: FONT(16, 700), color: '#f0b850', align: 'center', stroke: PAL.abyss, lw: 4 });
+    if (slow) text(ctx, 'Slow connection', 640, 147, { font: FONT(16, 700), color: '#f0b850', align: 'center', stroke: PAL.abyss, lw: 4 });
   }
   function banner(words, y, col = PAL.bone) {
     ctx.font = FONT(20, 600);
@@ -201,7 +204,8 @@ export function onlineBattle(app) {
       const sure = online.sure();
       if (tipT >= 0 && sure.round.phase === 'fight') { if (++tipT >= TIP_FRAMES * 3) { tipT = -1; save.set('tips', true); } }
       if (tipT > 0 && sure.round.n > 1) { tipT = -1; save.set('tips', true); }
-      if (bigPlate && bigShown && !sure.f[you].mad) { bigPlate = false; save.set('onlineMad', true); }
+      if (bigPlate && sure.f[you].mad) surelyMad = true;
+      else if (bigPlate && surelyMad) { bigPlate = false; save.set('onlineMad', true); }
     },
     render() {
       const now = online.sim();
@@ -224,7 +228,7 @@ export function onlineBattle(app) {
       const end = online.ended;
       if (end) { if (end.note && !drawn.match.over) banner(end.note, 380, PAL.yellow); return; }
       if (tipT >= 0 && !cine && !panel && drawn.round.phase === 'fight') drawTip();
-      if (unplugged) banner('Controller disconnected: use the keyboard, or plug it back in', 146);
+      if (unplugged) banner('Controller disconnected: use the keyboard, or plug it back in', 158);
       if (panel) drawPanel();
       ov.draw();
     },
@@ -237,7 +241,7 @@ export function onlineBattle(app) {
       else closePanel();
     },
     buttons: () => ov.buttons() || (panel ? (panel.moves || panel.menu).buttons() : []),
-    sub: () => ({ panel: panel ? (panel.moves ? 'moves' : 'menu') : null, armed: !!panel?.armed, overlay: ov.kind, tip: tipT >= 0, unplugged: !!unplugged, bigPlate: bigPlate && bigShown, slow: online.slow }),
+    sub: () => ({ panel: panel ? (panel.moves ? 'moves' : 'menu') : null, armed: !!panel?.guard.ready, overlay: ov.kind, tip: tipT >= 0, unplugged: !!unplugged, bigPlate: bigPlate && !!drawn?.f[you].mad, slow: online.slow }),
     frameName: () => (panel ? 'online-battle>panel' : drawn?.horror ? 'online-battle>horror' : 'online-battle'),
   };
 }

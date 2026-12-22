@@ -2,12 +2,14 @@
 // tests/online-lobby.mjs: the parts of an online match that gamegen's bots skip
 // (they start straight in the fight): two Netplay clients join, pick, unlock,
 // lock, load, fight a little, leave in each phase, and come back while picking,
-// through the real server.
+// through the real server; and what server/index.js adds to gamegen's worker.js:
+// senseless messages dropped, leaving at once, whether the friend is still in the
+// room after a match, and a player who stays but stops pressing.
 //
 //   (from server/)  npx --yes wrangler@4.176.0 dev --port 8787 --ip 127.0.0.1
-//   node tests/online-lobby.mjs [--server ws://127.0.0.1:8787] [--test match,leave,rejoin,hidden,rematch]
+//   node tests/online-lobby.mjs [--server ws://127.0.0.1:8787] [--test match,leave,rejoin,hidden,rematch,after,senseless]
 //
-// About 30 s. Makes eight rooms, and the server allows ten a minute.
+// About a minute. Makes ten rooms, and the server allows ten a minute.
 
 import rules, { createSender, readMatch, settle } from '../game/rules.js';
 import { Netplay, checksum } from '../game/netplay.js';
@@ -24,7 +26,9 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 // One player's page: the client, the sender, and what this player is doing.
 function player(storage) {
   const np = new Netplay({ server, rules, ...(storage ? { storage } : {}) });
-  const p = { np, sender: createSender(), doing: { pick: null, loaded: false, away: false, buttons: () => 0 }, events: [], end: null, errors: [], started: 0 };
+  const p = { np, sender: createSender(), doing: { pick: null, loaded: false, away: false, buttons: () => 0 }, events: [], end: null, errors: [], started: 0, got: [], lost: 0 };
+  const receive = np.receive; np.receive = (m) => { p.got.push(m); receive.call(np, m); };
+  np.on('lost', () => { p.lost++; });
   np.on('start', () => { p.started++; }).on('end', (e) => { p.end = e; settle(np, e); p.events.push(...np.takeEvents()); }).on('error', (e) => p.errors.push(e.why));
   p.step = () => {
     if (np.status !== 'playing' && np.status !== 'paused') return;
@@ -151,6 +155,62 @@ const tests = {
     await until(all, () => all.every((p) => p.started === 2 && p.view().phase === 'fight'), 5000, 'the rematch goes straight to the fight');
     ok(a.np.seed !== seed && a.view().fighters.map((f) => f.god).join() === 'dagon,king' && a.view().left === null, 'a new seed, the same gods');
     console.log('rematch: started');
+    a.np.leave(); b.np.leave();
+  },
+  // server/index.js: leaving in one message, also while paused; and after a match, who is still there.
+  async after() {
+    const r = await room(), { a, b, all } = r; await toFight(r);
+    const friend = (p) => p.got.filter((m) => m.t === 'friend').at(-1)?.here;
+    const cut = (p) => { const { storage } = p.np; p.np.left = true; p.np.ws.close(); p.np.status = 'idle'; return storage; };
+    // b's page is gone (paused), and a leaves: b, coming back, is told at once.
+    let store = cut(b);
+    await until([a], () => a.np.status === 'paused', 2000, 'a drop pauses the match');
+    let t = Date.now(); a.np.send({ t: 'leave' });
+    await until([a], () => a.end, 1000, 'leaving while paused ends it at once');
+    console.log(`after: left while paused, ended in ${Date.now() - t} ms: ${a.end?.why}, winner ${a.end?.winner}`);
+    ok(a.end?.why === 'forfeit' && a.end?.winner === 1, 'for the one who stays');
+    ok(friend(a) === false, 'told that the friend isn\'t there');
+    a.np.rematch(); await wait([a], 200);
+    const b2 = player(store); await b2.np.rejoin();
+    await until([a, b2], () => b2.end && friend(a) === true && friend(b2) === true, 1000, 'back: both told that the other is there');
+    ok(b2.end?.winner === 1 && b2.got.some((m) => m.t === 'again'), 'and that a rematch was asked for meanwhile');
+    // They play on; b leaves in one message, with its page still there.
+    a.doing.loaded = b2.doing.loaded = true; b2.doing.pick = b.doing.pick; a.end = b2.end = null; b2.np.rematch();
+    await until([a, b2], () => a.started === 2 && b2.started === 1 && b2.view().phase === 'fight' && a.view().phase === 'fight', 6000, 'a rematch in the same room');
+    t = Date.now(); b2.np.send({ t: 'leave' });
+    await until([a, b2], () => a.end && b2.end, 1000, 'leaving a running match ends it at once');
+    console.log(`after: left in the fight, ended in ${Date.now() - t} ms: ${a.end?.why}, winner ${a.end?.winner}`);
+    ok(a.end?.why === 'forfeit' && a.end?.winner === 0 && friend(a) === false, 'a forfeit, and gone');
+    // On the results: b asks, then goes. The rematch it asked for goes with it.
+    b2.np.rematch(); await until([a], () => a.got.at(-1)?.t === 'again', 1000, 'a rematch asked for');
+    const n = a.got.length; store = cut(b2);
+    await until([a], () => a.got.length > n && friend(a) === false, 1000, 'told at once that the friend went');
+    a.np.rematch(); const b3 = player(store); await b3.np.rejoin(); await wait([a, b3], 500);
+    ok(a.started === 2 && friend(a) === true, 'back in the room: no match until they ask again');
+    a.np.leave(); await until([b3], () => friend(b3) === false, 1000, 'and the other way round');
+    b3.np.leave();
+  },
+  // server/index.js: what would fill the server's memory, or break it, never reaches worker.js;
+  // and a player who only says "here" counts as gone.
+  async senseless() {
+    const r = await room(), { a, b, all } = r; await toFight(r);
+    const f = () => b.np.sent;
+    // (three million, not the attack's billion: safe even where it does get unpacked)
+    for (const i of [[[0, 3e6]], [[0, 200], [0, 200]], [[0, -1]], [[0, 0]], [[0, 1.5]], [[0, '9']], [[0]], [0], 'x', null, { length: 1 }]) b.np.send({ t: 'in', f: f(), i });
+    for (const raw of ['null', '5', '"x"', '[]', '{}', '{"t":"in"}', '{"t":"sum"}']) b.np.ws.send(raw);
+    await wait(all, 1500);
+    ok(b.lost === 0 && a.lost === 0 && all.every((p) => p.np.status === 'playing' && !p.end), 'dropped, and the match goes on'); agree(a, b);
+    console.log(`senseless: 18 messages dropped, frames ${a.np.frame} and ${b.np.frame}`);
+    // b's page says "here" but presses nothing.
+    const t = Date.now(); let went = 0; const gone = () => a.got.filter((m) => m.t === 'gone').length, before = gone();
+    while (!went && Date.now() - t < 15000) { b.np.send({ t: 'here' }); await wait([a], 500); if (gone() > before) went = Date.now() - t; }
+    ok(went > 8000 && went < 13000, `no presses for ten seconds: gone (after ${went} ms)`);
+    b.np.send({ t: 'here' }); await wait([a], 500); ok(a.np.status === 'paused', 'a word doesn\'t bring them back');
+    await until(all, () => a.np.status === 'playing', 2000, 'presses do'); await wait(all, 1500);
+    ok(all.every((p) => p.np.status === 'playing' && !p.end), 'and the match goes on'); agree(a, b);
+    console.log(`senseless: gone after ${(went / 1000).toFixed(1)} s without presses, back with them`);
+    // Really bad presses still close the connection.
+    b.np.send({ t: 'in', f: f(), i: [[999, 1]] }); await until(all, () => b.lost === 1, 2000, 'a press over 255 is worker.js\'s business');
     a.np.leave(); b.np.leave();
   },
 };

@@ -1,15 +1,20 @@
 // ui/menu.js: a list of clay buttons worked by mouse, keyboard and
 // controller. Items: { id, label, hint?, disabled?, value?: () => string,
 // left?/right?: () => void (for settings rows), pick?: () => void }.
-// The focused button has a bright outline and a small sigil pointer.
+// The focused button has a bright outline and a small sigil pointer. focus -1:
+// none yet, until a direction. pack: a row closes up, centred, round a hidden item.
 
 import { PAL, FONT, clay, text } from './kit.js';
 
-export function createMenu(items, { x = 640, y = 260, w = 420, h = 54, gap = 12, align = 'center', font = 28, dev = 'any', cols = 1, colGap = 20, visible = 0 } = {}) {
+export function createMenu(items, { x = 640, y = 260, w = 420, h = 54, gap = 12, align = 'center', font = 28, dev = 'any', cols = 1, colGap = 20, visible = 0, pack = false } = {}) {
   const m = {
     items, focus: Math.max(0, items.findIndex((i) => !i.disabled)), x, y, w, h, gap, dev, cols, colGap, t: 0, hover: -1, scroll: 0,
     visibleRow(i) { return !visible || (i >= m.scroll && i < m.scroll + visible); },
     rect(i) {
+      if (pack) { // (one row)
+        const shown = items.filter((it) => !it.hidden), k = shown.length;
+        return [x - (k * w + (k - 1) * colGap) / 2 + Math.max(0, shown.indexOf(items[i])) * (w + colGap), y, w, h];
+      }
       const c = i % cols, r = Math.floor(i / cols) - (visible ? m.scroll : 0);
       const totalW = cols * w + (cols - 1) * colGap;
       const x0 = (align === 'center' ? x - totalW / 2 : x) + c * (w + colGap);
@@ -17,7 +22,7 @@ export function createMenu(items, { x = 640, y = 260, w = 420, h = 54, gap = 12,
     },
     move(d) {
       const n = items.length;
-      let i = m.focus;
+      let i = m.focus < 0 && d < 0 ? 0 : m.focus;
       for (let k = 0; k < n; k++) { i = (i + d + n) % n; if (!items[i].disabled && !items[i].hidden) break; }
       if (i !== m.focus) { m.focus = i; m.onMove?.(); }
       m.keepInView();

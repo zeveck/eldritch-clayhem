@@ -101,3 +101,4 @@ Plans page: yes (--no-confirm)
 - [ ] Final review running (playtester + bug hunter → .gamegen/review-online/), fixes; README written
 - Online bug hunt: 0 desyncs (683k rollbacks, 324 server matches). To fix: double Rematch leaves the room; blocked storage stops boot; "Slow connection" sticks after a reconnect; guard server messages (server/index.js wrapping gamegen's worker.js). Waiting for the playtester, then one fix round.
 - Online playtester: must-fix: mashing at results → Leave; "waiting for friend" overlay takes an attack press as Leave. should-fix: big Snap Out plate vanishes in 2 frames; no word when the friend leaves the results; controls card lacks jump/crouch; connection dot looks like a round pip; button gap; + 3 nice. Fix round running (.gamegen/progress/online-fixes.md), then a second look (must-fixes found).
+- Fix round DONE (13/13; 80 tests, 120 lobby checks, bots pass; server/index.js + guard.js wrap worker.js). Second look running.

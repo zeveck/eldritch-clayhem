@@ -2,7 +2,8 @@
 // WORKER_NAME and GAME_ORIGINS are filled in by gamegen when it publishes.
 {
   "name": "eldritch-clayhem",
-  "main": "worker.js",
+  // index.js wraps gamegen's worker.js, which stays as it came.
+  "main": "index.js",
   "compatibility_date": "2026-04-07",
   "workers_dev": true,
   "durable_objects": { "bindings": [{ "name": "MATCH", "class_name": "Match" }] },

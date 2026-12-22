@@ -3,6 +3,7 @@
 
 import { PAL, FONT, TITLE, backdrop, cover, logo, text, para, prompts, shade, clay, img, FOOT } from '../ui/kit.js';
 import { createMenu } from '../ui/menu.js';
+import { createGuard } from '../ui/guard.js';
 
 const TITLE_ART = ['assets/ui/title.webp', 'assets/ui/title.jpg', 'assets/bg/stage-rlyeh.jpg'];
 export function titleArt() {
@@ -110,21 +111,23 @@ export function menuScreen(app) {
 }
 
 // A titled list of choices over a darkened picture.
-// o: { title, subtitle?, art?, items: [{ label, hint?, pick() }], back?(), focus?, name? }
+// o: { title, subtitle?, art?, items: [{ label, hint?, pick() }], back?(), focus?, name?,
+//   guarded? (it can open while someone is attacking: ui/guard.js, and nothing focused) }
 export function choiceScreen(app, o) {
   const { ctx, nav, audio } = app;
   let t = 0;
   const n = o.items.length;
   const h = n > 6 ? 48 : 56;
   const menu = createMenu(o.items.map((it, i) => ({ ...it, id: i })), { x: 640, y: o.subtitle ? 300 : 260, w: 520, h, gap: 10, font: 28 });
-  menu.focus = o.focus ?? 0;
+  menu.focus = o.guarded ? -1 : o.focus ?? 0;
+  const guard = o.guarded ? createGuard(nav) : null;
   menu.onMove = () => audio.play('menu-move');
   if (o.music) app.music(o.music);
   return {
     name: o.name || 'choice',
     update() {
       t++;
-      const pick = menu.update(nav);
+      const pick = menu.update(guard ? guard.pass() : nav);
       if (pick === 'back') { if (o.back) { audio.play('menu-back'); o.back(); } return; }
       if (pick) { audio.play('menu-confirm'); pick.pick(); }
     },

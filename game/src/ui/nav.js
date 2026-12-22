@@ -10,6 +10,7 @@ import { padFamily } from '../pad.js';
 
 const PRESETS = ['solo', 'left', 'laptop', 'numpad'];
 const DIRS = ['up', 'down', 'left', 'right'];
+const ACTS = ['light', 'medium', 'heavy', 'eldritch', 'throw', 'madness', 'snap', 'dash'];
 
 export function createNav({ input, canvas, padSource }) {
   const queue = [];
@@ -50,6 +51,10 @@ export function createNav({ input, canvas, padSource }) {
   }, { passive: false });
   addEventListener('keyup', (e) => { held.delete(e.code); });
   addEventListener('blur', () => held.clear());
+
+  // Is this a key or button of the fight, or Enter? (Not Start, Escape or the letters of a code.)
+  const busyKey = (code) => /^(Enter|NumpadEnter|Space)$/.test(code) || PRESETS.some((p) => [...DIRS, ...ACTS].some((a) => input.controls[p].keys(a).includes(code)));
+  const busyButton = (b) => b < 8 || (b >= 12 && b < 16);
 
   function toLogical(e) {
     const r = canvas.getBoundingClientRect();
@@ -100,6 +105,9 @@ export function createNav({ input, canvas, padSource }) {
       }
       return false;
     },
+    // Is any of those down on any device, or was it tapped this frame? (ui/guard.js)
+    busy: () => [...held].some(busyKey) || Object.values(prev).some((p) => p?.some((d, b) => d && busyButton(b))) || Object.values(rep).some((r) => r.dir)
+      || events.some((e) => e.a === 'any' && (e.pad === undefined ? busyKey(e.code) : busyButton(e.button))),
     padButtonHeld: (i, b) => !!prev[i]?.[b],
     padAxes: (i) => { const p = readPads().find((x) => x.index === i); return p ? [p.axes[0] || 0, p.axes[1] || 0] : [0, 0]; },
     anyPadHeld: (b) => Object.values(prev).some((p) => p?.[b]),

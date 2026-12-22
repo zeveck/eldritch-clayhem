@@ -17,6 +17,10 @@ import { sanitize } from '../game/src/save.js';
 import { build } from '../tools/bundle.mjs';
 import { versionFile } from '../tools/rules-id.mjs';
 import rules, * as R from '../game/rules.js';
+import { framesIn, readMessage } from '../server/guard.js';
+import { createGuard } from '../game/src/ui/guard.js';
+import { createMenu } from '../game/src/ui/menu.js';
+import { createStore } from '../game/src/store.js';
 import { Netplay, checksum, fingerprint, packInputs, unpackInputs } from '../game/netplay.js';
 import { createAI } from '../game/rules/ai.js';
 import { ORDER, STAGE_ORDER } from '../game/src/data/gods.js';
@@ -1384,6 +1388,49 @@ test('13m. the CPU\'s memory is kept only with a CPU; Training can switch one on
   let acted = 0; for (let i = 0; i < 600; i++) { step(s, 0, 0); if (s.f[1].act === 'move') acted++; }
   ok(acted > 30, 'the CPU fights'); eq(s.obs.length, 32, 'with its memory');
   s.ai[1] = null; step(s); eq(s.obs.length, 0, 'and forgets when switched off');
+});
+
+test('14a. server/guard.js: only press messages with whole, positive counts, 360 frames at most, reach gamegen\'s code', () => {
+  eq(framesIn([[0, 4]]), 4, 'four'); eq(framesIn([]), 0, 'none'); eq(framesIn([[9, 180], [0, 180]]), 360, 'the most');
+  for (const v of [[[0, 1e9]], [[0, 361]], [[0, 180], [0, 181]], [[0, 0]], [[0, -4]], [[0, 1.5]], [[0, '3']], [[0, null]], [[0]], [[0, 1, 2]], [5], 'x', null, undefined, {}]) eq(framesIn(v), -1, JSON.stringify(v) || 'undefined');
+  for (const raw of ['null', '5', '"x"', '[]', 'true', '{"t":"in"}', '{"t":"in","f":0,"i":[[0,1000000000]]}']) eq(readMessage(raw), null, raw);
+  eq(readMessage('{'), undefined, 'not JSON: worker.js closes it');
+  eq(readMessage('{"t":"here"}').t, 'here', 'here'); eq(readMessage('{"t":"in","f":3,"i":[[999,1]]}').f, 3, 'a press over 255 is worker.js\'s to refuse');
+  const w = readFileSync(join(ROOT, 'server/wrangler.jsonc'), 'utf8'); ok(/"main": "index\.js"/.test(w), 'the wrapper is what runs');
+});
+
+// A menu's input for the tests: which frames have something down, and what is pressed on them.
+function fakeNav() {
+  const n = { down: false, events: [], mouse: { x: 0, y: 0, moved: false, clicked: null, wheel: 0 }, from: () => true, busy: () => n.down || n.events.length > 0 };
+  return n;
+}
+test('14b. a menu over the fight takes nothing until all is let go for a while; a masher never gets through', () => {
+  const n = fakeNav(), g = createGuard(n), press = [{ a: 'confirm' }];
+  const frames = (k, f) => { let got = 0; for (let i = 0; i < k; i++) { n.events = []; n.down = false; f(i); if (g.pass().events.length) got++; } return got; };
+  eq(frames(600, (i) => { n.down = i % 12 < 5; if (i % 12 === 0) n.events = press; }), 0, 'mashing for ten seconds');
+  eq(frames(200, () => { n.down = true; }), 0, 'holding'); ok(!g.ready, 'still not');
+  eq(frames(29, () => {}), 0, 'let go'); ok(!g.ready, 'not yet'); frames(1, () => {}); ok(g.ready, 'half a second later');
+  eq(frames(1, () => { n.events = press; }), 1, 'a press counts');
+  g.arm(12, 8); eq(frames(5, () => { n.events = press; }), 0, 'armed again: the second press doesn\'t');
+});
+test('14c. menus: nothing focused until a direction; a row closes up round a hidden button', () => {
+  const n = fakeNav(), it = [{ label: 'a' }, { label: 'b' }, { label: 'c' }], go = (m, a) => { n.events = [{ a }]; return m.update(n); };
+  const m = createMenu([{ label: 'Leave' }], {}); m.focus = -1;
+  eq(go(m, 'confirm'), null, 'nothing to pick'); go(m, 'up'); eq(m.focus, 0, 'up reaches it'); eq(go(m, 'confirm').label, 'Leave', 'then it can be picked');
+  const r = createMenu(it, { x: 640, w: 300, cols: 3, colGap: 18, pack: true });
+  eq(r.rect(0)[0] + r.rect(2)[0] + 300, 1280, 'three, centred'); it[1].hidden = it[1].disabled = true;
+  eq(r.rect(0)[0] + r.rect(2)[0] + 300, 1280, 'two, centred'); eq(r.rect(2)[0] - r.rect(0)[0], 318, 'side by side');
+  go(r, 'right'); eq(r.focus, 2, 'and the hidden one is passed over');
+});
+test('14d. storage the browser refuses is kept in memory', () => {
+  const had = Object.getOwnPropertyDescriptor(globalThis, 'sessionStorage');
+  try {
+    Object.defineProperty(globalThis, 'sessionStorage', { configurable: true, get() { throw new Error('denied'); } });
+    const s = createStore('sessionStorage'); eq(s.getItem('k'), null, 'empty'); s.setItem('k', 5); eq(s.getItem('k'), '5', 'kept'); s.removeItem('k'); eq(s.getItem('k'), null, 'gone');
+    Object.defineProperty(globalThis, 'sessionStorage', { configurable: true, value: { getItem: () => null, setItem() { throw new Error('full'); }, removeItem() {} } });
+    const f = createStore('sessionStorage'); f.setItem('k', 'v'); eq(f.getItem('k'), 'v', 'a full one too');
+    ok(new Netplay({ server: 'ws://none', rules, storage: s }).storage === s, 'and netplay takes it');
+  } finally { if (had) Object.defineProperty(globalThis, 'sessionStorage', had); else delete globalThis.sessionStorage; }
 });
 
 test('7. game/rules.js and game/rules/** use no DOM, window, fetch, Math.random, Date, performance or trig', () => {

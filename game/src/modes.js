@@ -240,7 +240,7 @@ export function createModes(app) {
       items: [
         { label: 'Two players', hint: 'Each player picks with their own keyboard keys or controller.', pick: versus2 },
         { label: 'Versus the CPU', hint: 'One match: pick both gods, the stage and how hard the CPU fights.', pick: () => askHowto(versusCpu) },
-        { label: 'Play online', hint: 'Fight a friend on their own computer. Make a room and send them the link.', pick: () => app.go(app.screens.online()) },
+        { label: 'Play online', hint: 'Fight a friend on their own computer, wherever they are.', pick: () => app.go(app.screens.online()) },
       ],
       back: () => app.toMenu(),
     }));
