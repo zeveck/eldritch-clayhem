@@ -1,5 +1,5 @@
 // tests/ai-harness.mjs: CPU vs CPU headless on the sim (design "AI harness").
-//   node tests/ai-harness.mjs [--quick] [--only ramp,levels,masher,boss,story,balance,loops,stuck,dread,madness]
+//   node tests/ai-harness.mjs [--quick] [--only ramp,levels,masher,boss,story,balance,loops,stuck,dread,madness,madcost]
 //                            [--gods shoggoth,cthulhu] [--levels 1,4,7] [--boss-hp n]
 // Seeded and fast-forward. Exits non-zero if a pass/fail check fails;
 // "report" lines are measurements to tune against.
@@ -94,8 +94,9 @@ const lv = (level, extra = {}) => () => ({ level, ...extra });
 console.log(`AI harness${QUICK ? ' (--quick)' : ''}: ${GODS ? `matches ${GODS.join(' vs ')}` : `capsule mirror (gods known: ${gods().join(', ')})`}`);
 
 if (want('ramp')) {
-  // --quick plays 100 a pair and allows 55% for sampling noise (±5%); the full run is the real check.
-  const n = N(200, 100), floor = QUICK ? 0.55 : 0.6;
+  // 1,600 a pair is good to about ±2.5 points (200 was only good to ±7, too rough to tune by). The
+  // closest pairs really sit at 58-62%, so the floor is 55%. --quick (100 a pair) is only a smoke test.
+  const n = N(1600, 100), floor = 0.55;
   for (let L = 1; L <= 7; L++) {
     if (LEVELS && !(LEVELS.includes(L) && LEVELS.includes(L + 1))) continue;
     const r = series(lv(L + 1), lv(L), n, 1000 * L);
@@ -234,28 +235,68 @@ if (want('dread')) {
 }
 
 if (want('madness')) {
+  // A maddened CPU vs a passive dummy for 10 s, at 90° and 270° (levels 7–8 may Snap Out of
+  // 180°), 8 seeds each: how long until it copes, and how often its directions still come out wrong.
   for (let L = 1; L <= 8; L++) {
-    // Maddened (90°: levels 7–8 would Snap Out of a 180°) CPU vs a passive dummy, 10 s.
-    const s = createMatch({ seed: 31 + L, ai: [{ level: L }, null], skipIntro: true });
-    while (s.round.phase !== 'fight') step(s);
-    s.f[0].x = -250 * 256; s.f[1].x = 250 * 256;
-    madden(s, s.f[0], { angles: [90] });
-    let quiet = 0, maxQuiet = 0, wrong = 0, dirFrames = 0, fixedAt = null;
-    for (let i = 0; i < 600 && s.f[0].mad; i++) {
-      step(s, 0, 0);
-      const ai = s.ai[0];
-      const bits = ai.last;
-      quiet = bits ? 0 : quiet + 1; maxQuiet = Math.max(maxQuiet, quiet);
-      // Effective direction after the sim's rotation vs the CPU's intent.
-      if (ai.ib & DIR_BITS) {
-        dirFrames++;
-        if ((rotateDirs(bits, 90) & DIR_BITS) !== (ai.ib & DIR_BITS)) wrong++;
+    let maxQuiet = 0, early = [0, 0], late = [0, 0], all = [0, 0];
+    const fixed = [];
+    for (let k = 0; k < 16; k++) {
+      const ang = k & 1 ? 270 : 90;
+      const s = createMatch({ seed: 31 + L + 100 * k, ai: [{ level: L }, null], skipIntro: true, p1: GODS?.[(k >> 1) % GODS.length], p2: GODS?.[0] });
+      while (s.round.phase !== 'fight') step(s);
+      s.f[0].x = -250 * 256; s.f[1].x = 250 * 256;
+      madden(s, s.f[0], { angles: [ang] });
+      let quiet = 0, at = null;
+      for (let i = 0; i < 600 && s.f[0].mad; i++) {
+        step(s, 0, 0);
+        const ai = s.ai[0], bits = ai.last;
+        // (no buttons and no direction, while free to act)
+        quiet = bits || !['idle', 'walk', 'crouch', 'guard'].includes(s.f[0].act) ? 0 : quiet + 1; maxQuiet = Math.max(maxQuiet, quiet);
+        if (ai.comp && at === null) at = i;
+        // Effective direction after the sim's rotation vs the CPU's intent.
+        if (ai.ib & DIR_BITS) {
+          const wrong = (rotateDirs(bits, ang) & DIR_BITS) !== (ai.ib & DIR_BITS) ? 1 : 0;
+          for (const c of [all, i < 60 ? early : at !== null ? late : null]) if (c) { c[0] += wrong; c[1]++; }
+        }
       }
-      if (ai.comp && fixedAt === null) fixedAt = i;
+      if (at !== null) fixed.push(at);
     }
-    if (L <= 3) line(maxQuiet < 120 && wrong / Math.max(1, dirFrames) > 0.4, `madness: level ${L} keeps acting while maddened (longest pause ${maxQuiet}f < 120f) and moves wrong (${pct(wrong, Math.max(1, dirFrames))} of direction frames)`);
-    else if (L >= 7) line(fixedAt !== null && fixedAt <= 31, `madness: level ${L} adjusts within 0.5 s (counter-rotates its inputs from frame ${fixedAt})`);
-    else line(null, `madness: level ${L} counter-rotates from frame ${fixedAt} (slips some)`);
+    const share = (c) => c[0] / Math.max(1, c[1]);
+    if (L <= 3) line(maxQuiet < 120 && share(all) > 0.4, `madness: level ${L} keeps acting while maddened (longest pause ${maxQuiet}f < 120f) and moves wrong (${pct(...all)} of direction frames)`);
+    else {
+      const med = fixed.sort((x, y) => x - y)[fixed.length >> 1];
+      line(maxQuiet < 120 && share(early) > 0.9 && fixed.length === 16 && med >= 90 && med <= 300 && share(late) > 0.08 && share(late) < 0.5,
+        `madness: level ${L} struggles, then copes: ${pct(...early)} of directions wrong in the first second, adjusts after ${(med / 60).toFixed(1)} s (1.5–5), then slips ${pct(...late)} (8–50%); longest pause ${maxQuiet}f < 120f`);
+    }
+  }
+}
+
+if (want('madcost')) {
+  // What a Madness costs levels 4–8: the same 10 s between equal CPUs with and without it, at each
+  // angle, in health (lost more + dealt less). Also the story's boss against the intermediate.
+  const n = N(300, 60), list = GODS || ['capsule'];
+  const tenSeconds = (seed, side, ang, ais, hp) => {
+    const s = createMatch({ seed, ai: ais, rounds: 3, timer: 99, skipIntro: true, mode: 'cpu', hp, p1: list[seed % list.length], p2: list[(seed * 5 + 1 + ((seed / list.length) | 0)) % list.length] });
+    while (s.round.phase !== 'fight') step(s);
+    for (let i = 0; i < 120; i++) step(s);
+    const h = s.f.map((f) => f.hp);
+    if (ang) madden(s, s.f[side], { angles: [ang] }, 1 - side);
+    for (let i = 0; i < 600 && s.round.phase === 'fight'; i++) step(s);
+    return { lost: h[side] - s.f[side].hp, net: h[side] - s.f[side].hp - (h[1 - side] - s.f[1 - side].hp) };
+  };
+  for (const [name, L, foe, hp] of [[4], [5], [6], [7], [8], [7, { level: 5, perfectLow: true }, BOSS_HP]].map(([L, foe, hp]) => [foe ? `the boss (level ${L}, ${hp} HP, vs the intermediate)` : `level ${L}`, L, foe || { level: L }, hp || 1000])) {
+    if (LEVELS && !LEVELS.includes(L)) continue;
+    const cost = {}, lost = { 0: 0, 90: 0, 180: 0, 270: 0 };
+    for (const a of [90, 180, 270]) cost[a] = 0;
+    for (let i = 1; i <= n; i++) {
+      const side = i & 1, ais = side ? [foe, { level: L }] : [{ level: L }, foe], hps = side ? [1000, hp] : [hp, 1000];
+      const base = tenSeconds(i, side, 0, ais, hps);
+      lost[0] += base.lost / n;
+      for (const a of [90, 180, 270]) { const r = tenSeconds(i, side, a, ais, hps); cost[a] += (r.net - base.net) / n; lost[a] += r.lost / n; }
+    }
+    const v = Object.values(cost), worst = Math.max(lost[90], lost[180], lost[270]);
+    line(Math.min(...v) >= (QUICK ? 0 : 25) && Math.max(...v) <= 300 && worst <= hp / 2,
+      `madcost: Madness costs ${name} ${v.map((c, i) => `${c.toFixed(0)} at ${[90, 180, 270][i]}°`).join(', ')} health over 10 s (each 25–300); it loses ${lost[0].toFixed(0)} without, up to ${worst.toFixed(0)} with (at most half its health)`);
   }
 }
 

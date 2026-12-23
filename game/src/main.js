@@ -209,7 +209,7 @@ function devFightOpts(o = {}) {
     },
   };
 }
-function devFight(o) { const sc = createFightScreen({ ctx, input, audio, opts: devFightOpts(o) }); return app.go(sc, { wipe: false }); }
+function devFight(o) { const sc = createFightScreen({ ctx, input, nav, audio, opts: devFightOpts(o) }); return app.go(sc, { wipe: false }); }
 
 // Start once the fonts are in (so the title never jumps from a stand-in font).
 const fontsReady = Promise.race([

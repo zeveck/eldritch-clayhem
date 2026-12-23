@@ -24,7 +24,7 @@ The stars come right. R'lyeh rises. The Gate (Yog-Sothoth, the Gate and the Key)
 
 *Picture:* A painted page: the green-black monoliths of R'lyeh breaking the sea's surface at impossible angles. (`game/assets/story/story-prologue-2.jpg`; narration `narr-prologue-2.mp3`)
 
-**Card 3.** Across the void, every Great Old One hears it at once: the Gate stands ajar. Whoever reaches Yog-Sothoth first may step through and remake the cosmos to taste. Clay limbs creak. The race is on.
+**Card 3.** Across the void, every Great Old One hears it at once: the Gate stands ajar. Whoever reaches Yog-Sothoth first may step through and remake the cosmos to taste.<br>Clay limbs creak. The race is on. (a line of its own on the card)
 
 *Picture:* A painted page: a great iridescent arch of spheres in the void, small dark silhouettes of the gods streaming toward it. (`game/assets/story/story-prologue-3.jpg`; narration `narr-prologue-3.mp3`)
 

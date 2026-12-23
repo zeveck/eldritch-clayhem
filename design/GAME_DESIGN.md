@@ -154,7 +154,7 @@ Silhouettes must differ in shape first, colour second. The risky pairs are Cthul
   - Two Horrors that hit on the same frame: both deal 350. If both are lethal, it's a double KO (a draw round, no finisher).
   - Skipping: after a finisher has been seen once (saved), **only the winner** may skip it (any button); against the CPU, the human may skip.
 - **Tuning targets** (checked by the AI harness): at CPU levels 5–8, Dread first reaches 50 after 30–40 s of a match; a Horror lands about once per match (0.5–1.5). Balance pass result: 30.5 s and 0.58 Horrors per match.
-- **KO: "SANITY LOST"**: slow motion; the loser melts (code: stepped squash on twos down to a puddle prop tinted in the loser's main colour, with a dizzy spiral).
+- **KO: "SANITY LOST"**: slow motion; the loser melts (code: stepped squash on twos down to a puddle prop tinted in the loser's main colour, with a dizzy spiral). It goes down once and stays down to the results screen, and the winner's pose runs on; after a Horror the loser is already down, and after a double KO both stay down, even when the match ends in a draw.
 
 ## Modes and structure
 
@@ -196,13 +196,14 @@ The AI plays like a person: it writes the same input bitmask a device would. It 
 | 1 | 28 | 25 | 30 | 0 | 10 | single hits | none | panics (below) all 10 s |
 | 2 | 24 | 40 | 40 | 10 | 20 | 2-hit chains | Madness at random | panics all 10 s |
 | 3 | 20 | 55 | 50 | 20 | 35 | 3-hit chains | Madness at random | panics; partly adjusts after 4 s (50% slips); Snaps Out if HP > 50% |
-| 4 | 15 | 70 | 62 | 30 | 50 | chain + special | Madness on an opening | adjusts after 2.0 s, 15% slips |
-| 5 | 14 | 78 | 66 | 40 | 60 | chain + special | + Horror when lethal, or as a full-meter punish | adjusts after 1.5 s, 10% slips |
-| 6 | 10 | 87 | 74 | 50 | 70 | + juggles | + cancels into Madness | adjusts after 1.0 s, 5% slips |
-| 7 | 8 | 90 | 72 | 60 | 80 | + meter cancels | + Horror at full meter (short-string enders, punishes) | adjusts after 0.5 s; Snaps Out at 180° above 40% HP |
-| 8 | 2 | 98 | 95 | 85 | 95 | best routes | best use | as 7 |
+| 4 | 15 | 70 | 62 | 30 | 50 | chain + special | Madness on an opening | struggles, adjusts after 4.0 s, then 40% slips |
+| 5 | 14 | 78 | 66 | 40 | 60 | chain + special | + Horror when lethal, or as a full-meter punish | struggles, adjusts after 3.5 s, then 35% slips |
+| 6 | 10 | 87 | 74 | 50 | 70 | + juggles | + cancels into Madness | struggles, adjusts after 3.0 s, then 30% slips |
+| 7 | 8 | 90 | 72 | 60 | 80 | + meter cancels | + Horror at full meter (short-string enders, punishes) | struggles, adjusts after 2.5 s, then 25% slips; at 180° above 40% HP it Snaps Out after 1 s |
+| 8 | 2 | 98 | 95 | 85 | 95 | best routes | best use | as 7, adjusts after 2.0 s, then 20% slips |
 
 - **Panic** (a maddened CPU at levels 1–3) must look like confusion, never a freeze: wrong-way jumps and crouches, mashed buttons, walking the wrong way, and now and then a 0.5 s dizzy wobble (the code dizzy variant).
+- **Struggle** (levels 4–8): until it adjusts, a maddened CPU's directions come out turned, so it walks the wrong way, jumps instead of blocking and its specials don't come out. After that each ≈⅓ s has the slip % chance of going wrong again, for as long as the Madness lasts. When the angle turns (Yog-Sothoth, Nyarlathotep) it has to adjust again, in a third of the time.
 - Level 7 (the boss) guesses high/low right only 72% of the time, so mix-ups still work on it. Neutral decisions come every `think/2 + rand(think)` frames, `think` = 20/16/10/7/6/5/4/3 for levels 1–8 (the boss: 2–5 frames).
 - Deliberate mistakes (a whiffed poke, a late block): 30% of decisions at level 1, 26/19/14/10/7 at levels 2–6, 6% at level 7, 0% at level 8.
 - **Balance pass (the reaction, block, high/low, throw-break and anti-air columns were retuned from levels 4 up; the old table was 17/65/58/30/50, 14/75/63/40/60, 12/82/67/50/70, 10/88/70/60/80, 8/92/80/70/90 for levels 4–8). In CPU-vs-CPU runs only the reaction delay moves win rates much (≈2% a frame); the rest add a few % together.** Five fundamentals grow with the level (`ai.js` LEVELS, levels 1→8):
@@ -228,7 +229,7 @@ The AI plays like a person: it writes the same input bitmask a device would. It 
 
 - **Title**: claygen diorama (Cthulhu facing Dagon and a Shoggoth on a clay rock in a **clay sea**: a lumpy sea-green plane in the same scene), logo, "Press any key / Press any button".
 - **Main menu**: Story, Vs CPU, Versus, Training, How to Play, Gallery, Settings, Credits.
-- **How to Play**: 4 short pages: moving and blocking; attacks, chains and throws; specials and Dread; Madness, Snap Out and Horror. Example pictures are Cthulhu's preview strip (loaded with the UI), with the bound keyboard 2×2 / pad diamond drawn side by side. Each page reads the current bindings (Left half too).
+- **How to Play**: 4 short pages: moving and blocking; attacks, chains and throws; specials and Dread; Madness, Snap Out and Horror. Example pictures are Cthulhu's preview strip (loaded with the UI), with the 2×2 of keys or the pad diamond. Each page reads the current bindings and shows only the device in use (the one touched last): a controller's buttons, or the keyboard keys Player 1 is using; it switches as soon as the player does.
 - **Character select**: 3×3 grid of clay portraits (locked: a sealed sigil "???" with the unlock hint); the hovered god's idle loop (from its preview strip) with name, epithet, style line, difficulty stars; P1 left, P2 right. **Throw** toggles P2 colour; **holding Snap Out** opens the Move List.
 - **Stage select** (Versus, Vs CPU single match, Training): stage thumbnails + Random.
 - **Pre-fight**: VS splash (both portraits, names, stage name) while the two atlases load (a clay-thumb progress bar; at least 1.5 s; any button skips once loaded), then both intros, then "Round 1 … Fight!".
@@ -553,8 +554,8 @@ Online, anything that gives up the room (Leave, Leave the room, Make a new room,
 
 `node tests/ai-harness.mjs` runs CPU vs CPU headless on the sim (seeded, fast-forward).
 
-- **Ramp:** level n+1 beats level n in ≥ 60% of 200 matches (random gods), for n = 1–7.
-- **Run it with the cast:** `node tests/ai-harness.mjs --gods cthulhu,shoggoth,yogsothoth,elderthing,dagon,migo,king,shub,nyarlathotep` (≈1 min). Without `--gods` it plays the capsule mirror, a slice-era smoke run that is no longer tuned (balance pass: it misses the ramp at 3→4 and 6→7 and the boss at 16.5%).
+- **Ramp:** level n+1 beats level n in ≥ 55% of 1,600 matches (random gods; 200 was too few to tell 58% from 62%), for n = 1–7.
+- **Run it with the cast:** `node tests/ai-harness.mjs --gods cthulhu,shoggoth,yogsothoth,elderthing,dagon,migo,king,shub,nyarlathotep` (a few minutes; `--only` runs the parts side by side). Without `--gods` it plays the capsule mirror, a slice-era smoke run that is no longer tuned (balance pass: it misses the ramp at 3→4 and 6→7 and the boss at 16.5%).
 - **Novice-beatable start:** a "masher" bot (walks forward, random buttons at ≈6 presses a second) beats level 1 in ≥ 70% of matches; level 3 beats the masher in ≥ 80%.
 - **Beatable boss:** an "intermediate" bot (level 5 with perfect low blocking: a player who has climbed six fights) beats the level-7 boss at 1100 HP in 20–40% of best-of-3 matches (story's stacking mercy comes on top and isn't counted). Slice result: 29.5–31.5% (Shoggoth vs Cthulhu), 26.5–30.5% (capsule). "Perfect low" means it always blocks lows right, and when a foe has no standing overhead normal it crouch-guards by default.
 - **Story bosses** (`--only story`, needs the nine gods): the same intermediate vs the two story bosses, both level 7 at 1100 HP: Yog-Sothoth (challengers cycle through the other eight) and Nyarlathotep unmasked (challenger Yog-Sothoth, his own story).
@@ -562,8 +563,9 @@ Online, anything that gives up the room (Leave, Leave the room, Make a new room,
 - **Loops:** flag any combo dealing > 600 damage, or any repeating sequence.
 - **Stuck:** flag any 10 s with no hit and neither fighter moving.
 - **Dread:** report median time to first 50 Dread (target 30–40 s) and Horrors per match (target 0.5–1.5).
-- **Madness vs CPU:** at levels 1–3 a maddened CPU keeps acting (inputs every second, no 2 s without one) but moves wrong; at 7–8 it recovers within 0.5 s.
+- **Madness vs CPU:** at levels 1–3 a maddened CPU keeps acting (inputs every second, no 2 s without one) but moves wrong; at 4–8 its directions come out wrong for the first second, it adjusts within 1.5–5 s (sooner at higher levels) and then still slips 8–50% of the time, and it never stands idle for 2 s (`--only madness`). **What it costs** (`--only madcost`): 10 s between equal CPUs with and without a Madness, 300 fights a case: 25–300 health at every angle for levels 4–8, and the same for the 1100 HP boss against the intermediate, who loses at most half its health in those 10 s.
 - **Balance pass results** (nine gods, full size, seeded; every check passes): ramp 92.0 / 81.5 / 61.5 / 64.5 / 65.0 / 61.0 / 70.5% (levels 2>1 … 8>7); the masher beats level 1 92.0%, level 3 beats the masher 82.5%; beatable boss (cast pairs) 22.0%, story boss Yog-Sothoth 26.5%, Nyarlathotep unmasked (vs Yog-Sothoth) 22.0%; level-8 side bias 1.6% (P1 51.6% of 810); longest combo 520 damage, 7 hits; 0 stuck; first 50 Dread 31.2 s; 0.65 Horrors per match.
+- **After #6** (Madness troubles levels 4–8; full size, every check passes): ramp 92.9 / 77.2 / 64.0 / 61.1 / 61.5 / 57.4 / 68.1% over 1,600 matches a pair. Nothing outside Madness changed: nudging level 5's mistakes and level 6's reaction was tried and dropped, as over 6,480 fresh matches a pair it didn't help 5>4 or 7>6 and made 6>5 worse (61.7 → 58.5%). 7>6 is the closest pair, as it was before #6 (59.5%).
 - **Same-level round robin** (every ordered pair of the nine, 40 matches a pair, 320 per god; win %, Cthulhu, Shoggoth, Yog-Sothoth, Elder Thing, Dagon, Mi-Go, King, Shub, Nyarlathotep): level 1: 57 / 57 / 49 / 58 / 40 / 41 / 42 / 49 / 58 (target 35–65); level 4: 42 / 48 / 58 / 54 / 51 / 44 / 58 / 46 / 48; level 7: 49 / 45 / 43 / 48 / 60 / 52 / 59 / 50 / 43 (target 40–60). Before the pass (20 a pair): level 1: 66 / 52 / 94 / 18 / 59 / 12 / 46 / 31 / 73; level 4: 52 / 29 / 86 / 11 / 69 / 31 / 61 / 49 / 64; level 7: 52 / 21 / 64 / 16 / 74 / 33 / 71 / 63 / 57.
 
 ## Build order

@@ -57,6 +57,7 @@ export const HORROR_FINISH = 360;
 export const HORROR_CINE = 90;
 export const THROW_BREAK = 10;
 export const KO_FRAMES = 180;          // KO sequence (first 60 in slow motion)
+export const KO_DOWN = 120;           // a KO'd fighter's act frame by which it lies still
 export const ROUND_INTRO = 90;         // "Round n ... Fight!"
 export const ROUND_END = 120;          // after a time-out / draw, before the next round
 export const SUDDEN_DEATH_SECONDS = 30;

@@ -322,13 +322,13 @@ export function devicesScreen(app, o = {}) {
   }
   // The key test is the last row: choosing it starts testing, and then every
   // key and button only lights up; just Esc or the pad's View / Share / −
-  // (button 8) stops it, so a game key bound to Back can't leave the screen.
+  // (button 8) stops it (the prompt shows the one for the device used last), so a game key bound to Back can't leave the screen.
   const rows = o.two ? ['p0', 'p1', 'swap', 'go', 'test'] : ['p0', 'go', 'test'];
   const y0 = 200 + (rows.length - 1) * 90 + 10;
   const rowRect = (r) => (rows[r] === 'test' ? [140, y0, 1000, 104]
     : [rows[r] === 'go' || rows[r] === 'swap' ? 440 : 240, 200 + r * 90, rows[r] === 'go' || rows[r] === 'swap' ? 400 : 800, 70]);
   let testing = false;
-  const stopGlyphs = () => [{ key: 'Escape' }, ...(nav.padIndexes().length ? [{ pad: 8, fam: nav.fam() }] : [])];
+  const stopGlyphs = () => (nav.last.kind === 'pad' ? nav.glyph('reset') : { key: 'Escape' });
   return {
     name: 'devices',
     get typing() { return testing; }, // (M lights up here instead of muting)

@@ -261,3 +261,5 @@ Status here: items 1 and 4 are in place and tested; 2–6 are for the online ste
     (Light = Confirm, Medium = Back) left the room: results, dropped-connection box, picking opened by the friend, the
     leave panel, the gap before a rematch. Guarding screens one by one missed some each time; one hold-to-leave rule for
     all of them is the fix. Worth stating in online.md, with "play a whole session attacking non-stop" as a test.
+71. **`--change` should `git fetch` first.** This change was built on a copy 8 commits behind GitHub (another session's
+    `--fix`), found only when publishing. change.md could check for new commits before starting.

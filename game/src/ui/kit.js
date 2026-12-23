@@ -106,10 +106,15 @@ export function text(ctx, s, x, y, { font = FONT(24), color = PAL.bone, align = 
   ctx.fillStyle = color; ctx.fillText(s, x, y);
   ctx.textBaseline = 'alphabetic'; ctx.textAlign = 'left';
 }
-// Word-wrap into lines no wider than w (balanced: avoids a lone last word).
+// Word-wrap into lines no wider than w. A newline in the text always breaks.
+// A very short last line (one word, or under a fifth of the width, like "is on.")
+// takes words from the line above until it's a fair length; never adds a line.
 export function wrap(ctx, s, w, font) {
   if (font) ctx.font = font;
-  const words = String(s).split(/\s+/);
+  return String(s).split('\n').flatMap((p) => wrapPart(ctx, p, w));
+}
+function wrapPart(ctx, s, w) {
+  const words = s.split(/\s+/);
   const lines = [];
   let cur = '';
   for (const wd of words) {
@@ -117,14 +122,12 @@ export function wrap(ctx, s, w, font) {
     if (ctx.measureText(t).width > w && cur) { lines.push(cur); cur = wd; } else cur = t;
   }
   if (cur) lines.push(cur);
-  // balance: if the last line is a single word, pull one word down
-  if (lines.length > 1 && !/\s/.test(lines[lines.length - 1])) {
-    const prev = lines[lines.length - 2].split(' ');
-    if (prev.length > 2) {
-      const moved = prev.pop();
-      const cand = moved + ' ' + lines[lines.length - 1];
-      if (ctx.measureText(cand).width <= w) { lines[lines.length - 2] = prev.join(' '); lines[lines.length - 1] = cand; }
-    }
+  const n = lines.length;
+  while (n > 1 && (!/\s/.test(lines[n - 1]) || ctx.measureText(lines[n - 1]).width < w * 0.2)) {
+    const prev = lines[n - 2].split(' ');
+    const cand = prev.pop() + ' ' + lines[n - 1];
+    if (prev.length < 2 || ctx.measureText(cand).width > w) break;
+    lines[n - 2] = prev.join(' '); lines[n - 1] = cand;
   }
   return lines;
 }
@@ -242,7 +245,7 @@ export function prompts(ctx, items, x, y, { align = 'center', h = 28, color = PA
   const lead = (s) => { ctx.font = FONT(Math.round(h * 0.72), 600); return s ? ctx.measureText(s).width + 8 : 0; };
   const widths = items.map(([g, words, before]) => {
     let w = lead(before);
-    for (const gg of [].concat(g || [])) w += (gg.key ? measureKey(ctx, gg.key, h) : padGlyphWidth(ctx, gg.fam, gg.pad, h)) + 4;
+    for (const gg of [].concat(g || [])) w += (gg.key ? keycapWidth(ctx, gg.key, h) : padGlyphWidth(ctx, gg.fam, gg.pad, h)) + 4;
     ctx.font = FONT(Math.round(h * 0.72), 600);
     return w + 6 + ctx.measureText(words).width;
   });
@@ -260,7 +263,7 @@ export function prompts(ctx, items, x, y, { align = 'center', h = 28, color = PA
   });
   return out;
 }
-function measureKey(ctx, code, h) {
+export function keycapWidth(ctx, code, h) {
   if (ARROW_KEYS[code]) return h;
   ctx.font = FONT(Math.round(h * 0.55), 700);
   return Math.max(h, ctx.measureText(keyName(code)).width + h * 0.6);

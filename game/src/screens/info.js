@@ -6,6 +6,7 @@ import { PAL, FONT, TITLE, backdrop, clay, text, para, prompts, keycap, padGlyph
 import { createMenu } from '../ui/menu.js';
 import { drawStrike, drawIdle, strikeBox } from '../ui/preview.js';
 import { createMoveListView } from '../ui/movelist.js';
+import { guideDevice, bindGlyph } from '../ui/glyphs.js';
 import { ORDER, godInfo, portraitUrl } from '../data/gods.js';
 import { cardsScreen } from './cards.js';
 import TEXT from '../story-text.js';
@@ -22,26 +23,26 @@ export function howtoScreen(app, o = {}) {
   const { ctx, nav, audio, input } = app;
   let t = 0, page = 0;
   if (!app.save.data.howtoSeen) app.save.set('howtoSeen', true); // then "How to Play first?" isn't asked
-  const solo = input.controls.solo, left = input.controls.left, pad = input.controls.pad;
-  const fam = () => nav.fam();
-  const K = (c, a) => ({ key: c.keys(a)[0] });
-  const P = (a) => ({ pad: pad.pad(a)[0], fam: fam() });
+  // Only the device in use: a controller's buttons, or Player 1's own keys.
+  const dev = () => guideDevice(input, nav);
+  const onPad = () => dev().startsWith('pad:');
+  const G = (a) => bindGlyph(input, nav, dev(), a);
+  const cap = (g, x, y, h) => (g.key ? keycap(ctx, g.key, x, y, h) : padGlyph(ctx, g.fam, g.pad, x, y, h));
   // glyph line: drawn icons and words, left to right
   function line(items, x, y, h = 30) {
     for (const it of items) {
       if (typeof it === 'string' && /^[.,]/.test(it)) x -= 5; // punctuation hugs the key before it
       if (typeof it === 'string') { text(ctx, it, x, y + h * 0.74, { font: FONT(22, 500) }); ctx.font = FONT(22, 500); x += ctx.measureText(it).width + 8; }
       else if (it.dir) { arrow(ctx, x + h / 2, y + h / 2, it.dir[0], it.dir[1], h * 0.7, PAL.yellow); x += h + 2; }
-      else if (it.key) x += keycap(ctx, it.key, x, y, h) + 6;
-      else x += padGlyph(ctx, it.fam, it.pad, x, y, h) + 6;
+      else x += cap(it, x, y, h) + 6;
     }
     return x;
   }
-  function twoByTwo(c, x, y, title) {
-    text(ctx, title, x + 70, y - 12, { font: FONT(16, 600), color: PAL.dim, align: 'center' });
+  function twoByTwo(x, y) {
+    text(ctx, 'Keyboard', x + 57, y - 12, { font: FONT(16, 600), color: PAL.dim, align: 'center' });
     const pos = [['light', 0, 0], ['medium', 1, 0], ['heavy', 0, 1], ['eldritch', 1, 1]];
     for (const [a, cx, cy] of pos) {
-      keycap(ctx, c.keys(a)[0], x + cx * 74, y + cy * 66, 40);
+      cap(G(a), x + cx * 74, y + cy * 66, 40);
       text(ctx, a[0].toUpperCase() + a.slice(1), x + cx * 74 + 20, y + cy * 66 + 56, { font: FONT(13, 600), color: PAL.dim, align: 'center' });
     }
   }
@@ -49,8 +50,7 @@ export function howtoScreen(app, o = {}) {
     text(ctx, 'Controller', x, y - 12, { font: FONT(16, 600), color: PAL.dim, align: 'center' });
     const pos = [['medium', 0, 0], ['light', -1, 1], ['eldritch', 1, 1], ['heavy', 0, 2]];
     for (const [a, dx, dy] of pos) {
-      const b = pad.pad(a)[0];
-      padGlyph(ctx, fam(), b, x - 20 + dx * 52, y + dy * 44, 40);
+      cap(G(a), x - 20 + dx * 52, y + dy * 44, 40);
       const lx = dx < 0 ? x - 78 : dx > 0 ? x + 78 : x + 28;
       text(ctx, a[0].toUpperCase() + a.slice(1), lx, y + dy * 44 + 25, { font: FONT(13, 600), color: PAL.dim, align: dx < 0 ? 'right' : 'left' });
     }
@@ -58,23 +58,19 @@ export function howtoScreen(app, o = {}) {
   const body = [
     () => {
       let y = 200;
-      line(['Walk with', K(solo, 'left'), K(solo, 'right'), 'or', P('left'), P('right'), '. Jump with', K(solo, 'up'), ', crouch with', K(solo, 'down'), '.'], 430, y); y += 56;
-      // Dash: the controller's dash button only for a controller player (the
-      // device used last); the keyboard has none unless one is bound.
-      const kbDash = solo.keys('dash').length ? [', or hold', K(solo, 'dash'), 'and a direction'] : [];
-      line(nav.last.kind === 'pad' ? ['Dash: double-tap forward / back, or hold', P('dash'), 'and a direction.']
-        : kbDash.length ? ['Dash: double-tap forward / back', ...kbDash, '.'] : ['Dash: double-tap forward / back.'], 430, y); y += 56;
+      line(['Walk with', ...(onPad() ? ['the left stick or'] : []), G('left'), G('right'), '. Jump with', G('up'), ', crouch with', G('down'), '.'], 430, y); y += 56;
+      // Dash has its own button on a controller; a keyboard has none unless one is bound.
+      const dash = onPad() || input.controls[dev().slice(3)].keys('dash').length;
+      line(dash ? ['Dash: double-tap forward / back, or hold', G('dash'), 'and a direction.'] : ['Dash: double-tap forward / back.'], 430, y); y += 56;
       line(['Block: hold', { dir: [-1, 0] }, 'back, away from your foe.'], 430, y); y += 56;
       line(['Low attacks: hold', { dir: [-1, 1] }, 'down-back.'], 430, y); y += 56;
       para(ctx, 'Jump-ins and overhead specials must be blocked standing. A blocked hit costs no health, only a little Dread.', 430, y + 22, 780, { font: FONT(22, 500), color: PAL.dim, lh: 30 });
     },
     () => {
-      twoByTwo(solo, 440, 210, 'Keyboard');
-      twoByTwo(left, 660, 210, 'Shared keyboard (P1)');
-      diamond(1000, 210);
+      if (onPad()) diamond(820, 210); else twoByTwo(763, 210);
       let y = 390;
-      line(['Chain', K(solo, 'light'), K(solo, 'medium'), K(solo, 'heavy'), K(solo, 'eldritch'), 'in order, on hit or block.'], 430, y); y += 50;
-      line(['Throw up close:', K(solo, 'throw'), P('throw'), 'or Light + Medium together.'], 430, y); y += 50;
+      line(['Chain', G('light'), G('medium'), G('heavy'), G('eldritch'), 'in order, on hit or block.'], 430, y); y += 50;
+      line(['Throw up close:', G('throw'), 'or Light + Medium together.'], 430, y); y += 50;
       line(['Break a throw: press Throw just as you are grabbed.'], 430, y); y += 50;
       line(['Hold', { dir: [-1, 0] }, 'back while throwing to throw backwards.'], 430, y);
     },
@@ -82,18 +78,18 @@ export function howtoScreen(app, o = {}) {
       let y = 200;
       line([{ dir: [0, 1] }, { dir: [1, 1] }, { dir: [1, 0] }, '+ a button: quarter forward.'], 430, y); y += 50;
       line([{ dir: [0, 1] }, { dir: [-1, 1] }, { dir: [-1, 0] }, '+ a button: quarter back.'], 430, y); y += 50;
-      line([{ dir: [1, 0] }, { dir: [0, 1] }, { dir: [1, 1] }, '+ a button: dragon punch (anti-air).'], 430, y); y += 50;
+      line([{ dir: [1, 0] }, { dir: [0, 1] }, { dir: [1, 1] }, '+ a button: dragon punch, good against jumps.'], 430, y); y += 50;
       para(ctx, 'Every god has three specials: see each one\'s Move List (pause, or hold Snap Out on the select screen). Any normal cancels into a special.', 430, y + 22, 780, { font: FONT(22, 500), lh: 30 }); y += 110;
       para(ctx, 'The Dread meter under your health fills as you hit, get hit, block and walk forward. It carries over between rounds.', 430, y, 780, { font: FONT(22, 500), color: PAL.dim, lh: 30 });
     },
     () => {
       let y = 200;
-      line(['At 50 Dread:', K(solo, 'madness'), P('madness'), 'Madness (or Heavy + Eldritch).'], 430, y); y += 46;
+      line(['At 50 Dread:', G('madness'), 'Madness (or Heavy + Eldritch).'], 430, y); y += 46;
       para(ctx, 'If it lands, your foe\'s directions turn 90°, 180° or 270° for 10 seconds. A compass shows which way is which.', 430, y + 20, 780, { font: FONT(21, 500), color: PAL.dim, lh: 28 }); y += 86;
-      line(['Maddened? Snap Out:', K(solo, 'snap'), P('snap'), '(your own key).'], 430, y); y += 46;
+      line(['Maddened? Snap Out:', G('snap'), '.'], 430, y); y += 46;
       para(ctx, 'It costs 20% of your health, but never knocks you out, and your controls come back at once.', 430, y + 20, 780, { font: FONT(21, 500), color: PAL.dim, lh: 28 }); y += 86;
-      line(['At 100 Dread:', { dir: [0, 1] }, { dir: [1, 1] }, { dir: [1, 0] }, '+', K(solo, 'madness'), P('madness'), 'Horror.'], 430, y); y += 46;
-      para(ctx, '350 damage. If that finishes the round, it plays the god\'s Horror: a reality-melting finishing sequence.', 430, y + 20, 780, { font: FONT(21, 500), color: PAL.dim, lh: 28 });
+      line(['At 100 Dread:', { dir: [0, 1] }, { dir: [1, 1] }, { dir: [1, 0] }, '+', G('madness'), 'Horror.'], 430, y); y += 46;
+      para(ctx, 'A devastating blow. If it finishes the round, it plays the god\'s Horror: a reality-melting finishing sequence.', 430, y + 20, 780, { font: FONT(21, 500), color: PAL.dim, lh: 28 });
     },
   ];
   const back = () => { audio.play('menu-back'); o.back ? o.back() : app.pop(); };
@@ -262,7 +258,7 @@ export function galleryScreen(app, o = {}) {
       if (tab === 2) {
         if (!save.isUnlocked(pick.id) || !app.available(pick.id)) { audio.play('menu-back'); return; }
         audio.play('menu-confirm');
-        moves = createMoveListView({ sides: () => [{ god: pick.id, who: godInfo(pick.id).epithet, angle: 0, dev: 'kb:solo' }] });
+        moves = createMoveListView({ sides: () => [{ god: pick.id, who: godInfo(pick.id).epithet, angle: 0, dev: guideDevice(input, nav) }] });
       }
     },
     render() {

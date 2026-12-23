@@ -28,18 +28,18 @@ export const LEVELS = [null,
   { react: 28, block: 25, hl: 30, brk: 0, aa: 10, combo: 1, dread: 0, adjust: -1, slip: 100, mistake: 30, think: 20, mix: 0, bp: 5, space: 45, read: 0, jab: 0 },
   { react: 24, block: 40, hl: 40, brk: 10, aa: 20, combo: 2, dread: 1, adjust: -1, slip: 100, mistake: 26, think: 16, mix: 0, bp: 15, space: 45, read: 40, jab: 50 },
   { react: 20, block: 55, hl: 50, brk: 20, aa: 35, combo: 3, dread: 1, adjust: 240, slip: 50, snapAbove: 50, mistake: 19, think: 10, mix: 0, bp: 45, space: 50, read: 100, jab: 100 },
-  { react: 15, block: 70, hl: 62, brk: 30, aa: 50, combo: 4, dread: 2, adjust: 120, slip: 15, mistake: 14, think: 7, mix: 0, bp: 50, space: 65, read: 100, safe: 10, jab: 100 },
-  { react: 14, block: 78, hl: 66, brk: 40, aa: 60, combo: 4, dread: 3, adjust: 90, slip: 10, mistake: 10, think: 6, mix: 15, bp: 58, space: 75, read: 100, safe: 25, jab: 100 },
-  { react: 10, block: 87, hl: 74, brk: 50, aa: 70, combo: 5, dread: 4, adjust: 60, slip: 5, mistake: 7, think: 5, mix: 25, bp: 70, space: 85, read: 100, safe: 40, jab: 100 },
-  { react: 8, block: 90, hl: 72, brk: 60, aa: 80, combo: 6, dread: 5, adjust: 30, slip: 0, snap180: 40, mistake: 6, think: 4, mix: 30, bp: 85, space: 92, read: 100, safe: 70, jab: 100 },
-  { react: 2, block: 98, hl: 95, brk: 85, aa: 95, combo: 7, dread: 6, adjust: 30, slip: 0, snap180: 40, mistake: 0, think: 3, mix: 35, bp: 100, space: 100, read: 100, safe: 80, jab: 100 },
+  { react: 15, block: 70, hl: 62, brk: 30, aa: 50, combo: 4, dread: 2, adjust: 240, slip: 40, mistake: 14, think: 7, mix: 0, bp: 50, space: 65, read: 100, safe: 10, jab: 100 },
+  { react: 14, block: 78, hl: 66, brk: 40, aa: 60, combo: 4, dread: 3, adjust: 210, slip: 35, mistake: 10, think: 6, mix: 15, bp: 58, space: 75, read: 100, safe: 25, jab: 100 },
+  { react: 10, block: 87, hl: 74, brk: 50, aa: 70, combo: 5, dread: 4, adjust: 180, slip: 30, mistake: 7, think: 5, mix: 25, bp: 70, space: 85, read: 100, safe: 40, jab: 100 },
+  { react: 8, block: 90, hl: 72, brk: 60, aa: 80, combo: 6, dread: 5, adjust: 150, slip: 25, snap180: 40, snapAfter: 60, mistake: 6, think: 4, mix: 30, bp: 85, space: 92, read: 100, safe: 70, jab: 100 },
+  { react: 2, block: 98, hl: 95, brk: 85, aa: 95, combo: 7, dread: 6, adjust: 120, slip: 20, snap180: 40, snapAfter: 60, mistake: 0, think: 3, mix: 35, bp: 100, space: 100, read: 100, safe: 80, jab: 100 },
 ];
 
 export function createAI(level, seed, side, opts = {}) {
   const lv = max(1, min(8, level | 0));
   return {
     level: lv, side, rng: seed >>> 0, perfectLow: !!opts.perfectLow, tune: opts.tune || null,
-    plan: [], cool: 0, rolls: {}, prevAct: 'idle', curAct: 'idle', madT: 0, slipT: 0, slipping: false, last: 0, ib: 0, comp: 0, foeAtk: -999, hold: null, dist: 0, comboN: 0, comboStart: 0, blockD: 4,
+    plan: [], cool: 0, rolls: {}, prevAct: 'idle', curAct: 'idle', madT: 0, turnA: 0, turnT: 0, slipT: 0, slipping: false, last: 0, ib: 0, comp: 0, foeAtk: -999, hold: null, dist: 0, comboN: 0, comboStart: 0, blockD: 4,
   };
 }
 
@@ -208,10 +208,12 @@ const PLANS = {
   },
 };
 
+// `tune` (harness experiments): per-CPU overrides of its level's table row.
+const rowOf = (ai) => (ai.tune ? { ...LEVELS[ai.level], ...ai.tune } : LEVELS[ai.level]);
+
 export function think(s, side) {
   const ai = s.ai[side];
-  // `tune` (harness experiments): per-CPU overrides of its level's table row.
-  const L = ai.tune ? { ...LEVELS[ai.level], ...ai.tune } : LEVELS[ai.level];
+  const L = rowOf(ai);
   const obs = s.obs;
   if (!obs.length) return 0;
   const now = obs[obs.length - 1];
@@ -231,14 +233,16 @@ export function think(s, side) {
   // Count my move instances (a key for one confirm per move; hitstop freezes mt, not the frame).
   if (me.mid && (me.mid !== ai.myMid || me.mt < ai.myMt)) ai.mvSeq = (ai.mvSeq || 0) + 1;
   ai.myMid = me.mid; ai.myMt = me.mt;
-  // Madness bookkeeping: how long maddened, and whether this decision slips.
+  // Madness bookkeeping: how long maddened (madT), and how long at this angle
+  // (turnT: Yog-Sothoth's and Nyarlathotep's Madness keeps turning).
   if (me.ma) ai.madT++; else ai.madT = 0;
+  if (me.ma !== ai.turnA) { ai.turnA = me.ma; ai.turnT = 0; } else ai.turnT++;
   let intent = null;
 
   // Snap Out choices (levels 3, 7, 8).
   if (me.ma && act(me) !== 'snap' && ai.madT > L.react) {
     const hpPct = (me.hp * 100) / me.max;
-    if ((L.snapAbove && ai.madT > L.react + 30 && hpPct > L.snapAbove) || (L.snap180 && me.ma === 180 && hpPct > L.snap180)) {
+    if ((L.snapAbove && ai.madT > L.react + 30 && hpPct > L.snapAbove) || (L.snap180 && ai.madT > L.snapAfter && me.ma === 180 && hpPct > L.snap180)) {
       if (!ai.rolls.snap) { ai.rolls.snap = 1; ai.plan = []; return dev(ai, me, P(5, ['SNAP'], 2)); }
     }
   } else ai.rolls.snap = 0;
@@ -272,9 +276,11 @@ export function think(s, side) {
 function dev(ai, me, st) {
   let bits = toBits(st.d, st.b || [], me.fa || 1);
   ai.ib = bits; // the intent, before any Madness counter-rotation
-  const L = LEVELS[ai.level];
+  const L = rowOf(ai);
   if (me.ma && !st.panic) {
-    const adjusted = L.adjust >= 0 && ai.madT >= L.adjust;
+    // It works out the new directions after `adjust` frames, and again (in a third
+    // of the time) whenever the Madness turns; until then, and in each slip, they come out raw.
+    const adjusted = L.adjust >= 0 && ai.turnT >= (ai.madT > ai.turnT + 1 ? trunc(L.adjust / 3) : L.adjust);
     if (ai.slipT > 0) ai.slipT--;
     else { ai.slipping = chance(ai, L.slip); ai.slipT = 20; }
     ai.comp = adjusted && !ai.slipping ? 1 : 0;
