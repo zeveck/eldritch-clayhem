@@ -1484,6 +1484,7 @@ test('14b. a guarded menu: nothing counts until all is let go, except Escape and
     io.press('KeyU'); eq(run(1)?.label, 'Rematch', 'a fresh press'); io.let('KeyU');
     g.arm(12); io.press('KeyU'); eq(run(1), null, 'pressed twice'); io.press('Escape'); eq(run(1), 'back', 'Escape'); io.let('Escape'); g.arm(1000); io.click(640, 320); eq(run(1)?.label, 'Rematch', 'a click');
     io.let('KeyU'); io.pad.connected = true; io.pad.axes[0] = 0.6; run(2); g.arm(12); run(60); ok(!g.ready, 'a stick just pushed'); run(60); ok(g.ready, 'a stick at rest');
+    eq(io.nav.last.kind, 'pad', 'prompts for the controller'); io.pad.connected = false; run(1); eq(io.nav.last.kind, 'kb', 'and for the keyboard once it\'s unplugged');
     io.nav.escapeOnly = true; io.press('KeyI'); eq(run(1), null, 'online, Medium isn\'t Back'); io.let('KeyI'); io.nav.escapeOnly = false; io.press('KeyI'); eq(run(1), 'back', 'elsewhere it is');
   } finally { if (!hadWindow) delete globalThis.window; }
 });

@@ -18,7 +18,7 @@ import { loadImg } from './ui/kit.js';
 import { stageUrl } from './data/gods.js';
 import { createStore } from './store.js';
 
-const SERVER = 'ONLINE_SERVER'; // filled in when published
+const SERVER = 'https://eldritch-clayhem.royal-firefly-5112.workers.dev'; // the published server
 const STEP = 1000 / 60;
 const RECORD = 'ecl-online';    // sessionStorage: this tab's match, for a reload
 const SEATS = 'ecl-seats';      // localStorage: { code: { side: { token, at } } }

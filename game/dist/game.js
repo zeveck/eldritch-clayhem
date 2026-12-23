@@ -8749,7 +8749,7 @@ function createNav({ input, canvas, padSource, clock = () => performance.now() }
       // pads
       const pads = readPads();
       const now = new Set(pads.map((p) => p.index));
-      for (const i of seen) if (!now.has(i)) { disconnects.push(i); seen.delete(i); delete prev[i]; delete rep[i]; }
+      for (const i of seen) if (!now.has(i)) { if (last.index === i) last = { kind: 'kb', fam: last.fam, index: -1 }; /* its buttons are no use in a prompt now */ disconnects.push(i); seen.delete(i); delete prev[i]; delete rep[i]; }
       for (const p of pads) {
         const btn = p.buttons.map((b) => (typeof b === 'object' ? b.pressed || b.value > 0.5 : b > 0.5));
         const first = !seen.has(p.index);
@@ -10573,13 +10573,12 @@ function selectScreen(app, o) {
   function drawControls() {
     const G = (a) => glyphFor(input, nav, 0, a);
     const pad = !G('up').key, back = net.you === 0 ? 'left' : 'right', fwd = net.you === 0 ? 'right' : 'left';
-    const dir = (a) => (pad ? { pad: { up: 12, down: 13, left: 14, right: 15 }[a], fam: G('up').fam } : { key: input.controls.solo.keys(a)[0] });
     clay(ctx, 402, 566, 476, 112, { fill: 'rgba(18,14,34,0.72)', r: 16, lw: 3 });
     text(ctx, 'In the fight', 418, 590, { font: FONT(17, 700), color: PAL.yellow });
     const rows = [ // [x, line, glyphs, words]
-      [418, 1, [dir('up'), dir('left'), dir('down'), dir('right')], 'Move, jump, crouch'],
-      [418, 2, [dir(back)], 'Hold back to block'],
-      [418, 3, [dir(fwd), dir(fwd)], 'Double-tap to dash'],
+      [418, 1, [G('up'), G('left'), G('down'), G('right')], 'Move, jump, crouch'],
+      [418, 2, [G(back)], 'Hold back to block'],
+      [418, 3, [G(fwd), G(fwd)], 'Double-tap to dash'],
       ...['light', 'medium', 'heavy', 'eldritch'].map((a, i) => [662, i, [G(a)], NAMES[a]]),
       ...['throw', 'madness', 'snap'].map((a, i) => [762, i, [G(a)], NAMES[a]]),
       ...(pad ? [[762, 3, [G('dash')], 'Dash']] : []),
@@ -11657,7 +11656,7 @@ const { loadImg } = __req("src/ui/kit.js");
 const { stageUrl } = __req("src/data/gods.js");
 const { createStore } = __req("src/store.js");
 
-const SERVER = 'ONLINE_SERVER'; // filled in when published
+const SERVER = 'https://eldritch-clayhem.royal-firefly-5112.workers.dev'; // the published server
 const STEP = 1000 / 60;
 const RECORD = 'ecl-online';    // sessionStorage: this tab's match, for a reload
 const SEATS = 'ecl-seats';      // localStorage: { code: { side: { token, at } } }
@@ -12654,12 +12653,11 @@ Object.defineProperties(__exports, { "onlineBattle": { get: () => onlineBattle, 
 const { createFightRenderer } = __req("src/render/fight.js");
 const { makeLook, releaseSprites } = __req("src/render/sprites.js");
 const { stageUrl, STAGES } = __req("src/data/gods.js");
-const { PAL, FONT, clay, text, para, prompts, keycap, padGlyph, padGlyphWidth } = __req("src/ui/kit.js");
+const { PAL, FONT, clay, text, para, prompts, keycap, keycapWidth, padGlyph, padGlyphWidth } = __req("src/ui/kit.js");
 const { createMenu } = __req("src/ui/menu.js");
 const { withEvents } = __req("src/ui/guard.js");
 const { createMoveListView } = __req("src/ui/movelist.js");
 const { glyphFor, promptDevice } = __req("src/ui/glyphs.js");
-const { padName } = __req("src/input.js");
 const { createOverlay } = __req("src/screens/online.js");
 
 const TIP_FRAMES = 420;
@@ -12669,15 +12667,11 @@ function onlineBattle(app) {
   const m = online.match(), you = online.you;
   const gods = m.fighters.map((f) => f.god), looks = m.fighters.map((f) => (f.color ? 'p2' : null));
   const fxAudio = Object.assign(Object.create(audio), { play: (n, op) => audio.play(n, { ...op, fx: true }) });
-  // The key or button for an action, on the device used last (all of them work).
-  const label = (p, action) => {
-    if (p !== you) return '';
-    if (nav.last.kind === 'pad') return padName(nav.last.fam, input.controls.pad.pad(action)[0]);
-    const c = input.controls.solo, k = c.keys(action)[0];
-    return k ? c.label(k) : '';
-  };
+  // The HUD's prompts are this player's only, for the device used last: whichever side
+  // they're on, theirs are the solo keys and any controller (input's Player 1).
+  const G = (action) => glyphFor(input, nav, 0, action);
   releaseSprites(gods, looks);
-  const render = createFightRenderer(ctx, { label, stageUrl: stageUrl(m.stage), gods, audio: fxAudio });
+  const render = createFightRenderer(ctx, { glyph: (i, action) => (i === you ? G(action) : null), stageUrl: stageUrl(m.stage), gods, audio: fxAudio });
   const R = render.R;
   R.looks = looks; R.own = you;
   R.tags = [0, 1].map((i) => (i === you ? 'You' : 'Friend'));
@@ -12763,34 +12757,33 @@ function onlineBattle(app) {
 
   // ── small things over the fight ──
   const glyph = (g, x, y, h) => (g.key ? keycap(ctx, g.key, x, y, h) : padGlyph(ctx, g.fam, g.pad, x, y, h));
+  const glyphWidth = (g, h) => (g.key ? keycapWidth(ctx, g.key, h) : padGlyphWidth(ctx, g.fam, g.pad, h));
   R.plate = (i, cx, cy) => {
     if (i !== you || !bigPlate) return false;
     const y = cy - 66;
     // beside the compass, over the fighters' heads: also a cornered one's
     const w = 330, x = i === 0 ? 228 : 1052 - w, k = 1 + 0.04 * Math.sin(Math.floor(t / 5) * 0.9);
     clay(ctx, x, y - 4, w, 124, { fill: 'rgba(90,30,60,0.95)', edge: PAL.yellow, r: 18, lw: 4, glow: 'rgba(224,192,64,0.6)' });
-    const g = glyphFor(input, nav, 0, 'snap'), h = 40;
+    const g = G('snap'), h = 40, gw = glyphWidth(g, h);
     ctx.font = FONT(28, 700);
-    const gw = g.key ? 0 : padGlyphWidth(ctx, g.fam, g.pad, h);
+    const x0 = x + (w - gw - 14 - ctx.measureText('Snap Out').width) / 2;
     ctx.save(); ctx.translate(x + w / 2, y + 26); ctx.scale(k, k); ctx.translate(-(x + w / 2), -(y + 26));
-    const adv = glyph(g, x + 40, y + 6, h);
-    text(ctx, 'Snap Out', x + 40 + Math.max(adv, gw) + 14, y + 36, { font: FONT(28, 700), color: PAL.yellow });
+    glyph(g, x0, y + 6, h);
+    text(ctx, 'Snap Out', x0 + gw + 14, y + 36, { font: FONT(28, 700), color: PAL.yellow });
     ctx.restore();
     para(ctx, 'Your directions are turned! This fixes it, for some health.', x + 16, y + 74, w - 32, { font: FONT(18, 600), lh: 23, align: 'center' });
     return true;
   };
   function drawTip() {
-    const G = (a) => glyphFor(input, nav, 0, a);
-    const away = you === 0 ? 'left' : 'right';
-    const back = nav.last.kind === 'pad' ? { pad: you === 0 ? 14 : 15, fam: nav.last.fam } : { key: input.controls.solo.keys(away)[0] };
     const rows = [
-      [[back], 'Hold back, away from your foe, to block.'],
+      [[G(drawn.f[you].facing > 0 ? 'left' : 'right')], 'Hold back, away from your foe, to block.'],
       [[G('light'), G('medium'), G('heavy')], 'Chain Light, Medium, Heavy.'],
       [[G('madness')], 'At 50 Dread: twist their controls. At 100: Horror.'],
     ];
     const [gl, words] = rows[Math.min(2, Math.floor(tipT / TIP_FRAMES))];
+    const gw = gl.reduce((a, g) => a + glyphWidth(g, 30) + 6, 0);
     ctx.font = FONT(19, 600);
-    const ww = ctx.measureText(words).width, gw = gl.reduce((a, g) => a + (g.key ? 34 : padGlyphWidth(ctx, g.fam, g.pad, 30)) + 6, 0);
+    const ww = ctx.measureText(words).width;
     const w = Math.min(520, ww + gw + 44), x = 640 - w / 2;
     clay(ctx, x, 652, w, 50, { fill: 'rgba(27,21,48,0.9)', edge: PAL.yellow, r: 16, lw: 3 });
     let gx = x + 18;

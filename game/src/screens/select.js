@@ -259,13 +259,12 @@ export function selectScreen(app, o) {
   function drawControls() {
     const G = (a) => glyphFor(input, nav, 0, a);
     const pad = !G('up').key, back = net.you === 0 ? 'left' : 'right', fwd = net.you === 0 ? 'right' : 'left';
-    const dir = (a) => (pad ? { pad: { up: 12, down: 13, left: 14, right: 15 }[a], fam: G('up').fam } : { key: input.controls.solo.keys(a)[0] });
     clay(ctx, 402, 566, 476, 112, { fill: 'rgba(18,14,34,0.72)', r: 16, lw: 3 });
     text(ctx, 'In the fight', 418, 590, { font: FONT(17, 700), color: PAL.yellow });
     const rows = [ // [x, line, glyphs, words]
-      [418, 1, [dir('up'), dir('left'), dir('down'), dir('right')], 'Move, jump, crouch'],
-      [418, 2, [dir(back)], 'Hold back to block'],
-      [418, 3, [dir(fwd), dir(fwd)], 'Double-tap to dash'],
+      [418, 1, [G('up'), G('left'), G('down'), G('right')], 'Move, jump, crouch'],
+      [418, 2, [G(back)], 'Hold back to block'],
+      [418, 3, [G(fwd), G(fwd)], 'Double-tap to dash'],
       ...['light', 'medium', 'heavy', 'eldritch'].map((a, i) => [662, i, [G(a)], NAMES[a]]),
       ...['throw', 'madness', 'snap'].map((a, i) => [762, i, [G(a)], NAMES[a]]),
       ...(pad ? [[762, 3, [G('dash')], 'Dash']] : []),

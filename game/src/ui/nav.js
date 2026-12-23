@@ -154,7 +154,7 @@ export function createNav({ input, canvas, padSource, clock = () => performance.
       // pads
       const pads = readPads();
       const now = new Set(pads.map((p) => p.index));
-      for (const i of seen) if (!now.has(i)) { disconnects.push(i); seen.delete(i); delete prev[i]; delete rep[i]; }
+      for (const i of seen) if (!now.has(i)) { if (last.index === i) last = { kind: 'kb', fam: last.fam, index: -1 }; /* its buttons are no use in a prompt now */ disconnects.push(i); seen.delete(i); delete prev[i]; delete rep[i]; }
       for (const p of pads) {
         const btn = p.buttons.map((b) => (typeof b === 'object' ? b.pressed || b.value > 0.5 : b > 0.5));
         const first = !seen.has(p.index);
