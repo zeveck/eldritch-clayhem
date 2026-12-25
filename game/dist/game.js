@@ -9094,7 +9094,9 @@ function titleScreen(app) {
   const { ctx, nav } = app;
   let t = 0, leaving = false;
   const invited = app.online?.invited() || null; // a link with ?room=
-  const touchOnly = navigator.maxTouchPoints > 0 && !matchMedia('(any-pointer: fine)').matches;
+  // Touch alone: not a Windows computer (some browsers there claim touch and no mouse), no mouse, no controller, and not opened by an arcade page that was using a key or a controller (its frame's name says so).
+  const touchScreen = navigator.maxTouchPoints > 0 && !/Windows NT/.test(navigator.userAgent) && !matchMedia('(any-pointer: fine)').matches && !/^arcade:(gamepad|keyboard|mouse)$/.test(window.name);
+  const isTouchOnly = () => touchScreen && !nav.padIndexes().length;
   app.music('title');
   return {
     name: 'title',
@@ -9102,7 +9104,7 @@ function titleScreen(app) {
       t++;
       if (t < 20 || leaving) return;
       const go = nav.events.some((e) => e.a === 'any' && !(e.code && /^(Escape|KeyM|F\d+)$/.test(e.code))) || nav.mouse.clicked;
-      if (go) { leaving = true; app.audio.unlock(); app.audio.play('menu-confirm'); if (invited && !touchOnly) app.online.joinInvited(); else app.go(app.screens.menu()); }
+      if (go) { leaving = true; app.audio.unlock(); app.audio.play('menu-confirm'); if (invited && !isTouchOnly()) app.online.joinInvited(); else app.go(app.screens.menu()); }
     },
     render() {
       drawTitleArt(ctx, t);
@@ -9113,11 +9115,11 @@ function titleScreen(app) {
       text(ctx, 'The stars are right. The gods are clay.', 640, 232, { font: FONT(26, 500), color: PAL.bone, align: 'center', stroke: 'rgba(10,7,20,0.85)', lw: 6 });
       if (Math.floor(t / 40) % 2 === 0 || t < 40 || invited) {
         const seenPad = nav.padIndexes().length > 0;
-        if (invited && !touchOnly) text(ctx, `Your friend is waiting! Press any ${seenPad ? 'button' : 'key'} to join.`, 640, 640, { font: FONT(34, 700), color: PAL.yellow, align: 'center', stroke: 'rgba(10,7,20,0.9)', lw: 7 });
+        if (invited && !isTouchOnly()) text(ctx, `Your friend is waiting! Press any ${seenPad ? 'button' : 'key'} to join.`, 640, 640, { font: FONT(34, 700), color: PAL.yellow, align: 'center', stroke: 'rgba(10,7,20,0.9)', lw: 7 });
         else        text(ctx, seenPad ? 'Press any button' : 'Press any key  ·  Press any button', 640, 640, { font: FONT(32, 600), color: PAL.yellow, align: 'center', stroke: 'rgba(10,7,20,0.9)', lw: 7 });
       }
-      if (touchOnly && invited) text(ctx, `Your friend is waiting! Open this link on a computer, or type ${invited} there.`, 640, 590, { font: FONT(26, 600), color: PAL.bone, align: 'center', stroke: 'rgba(10,7,20,0.9)', lw: 6 });
-      if (touchOnly) text(ctx, 'Plug in a controller or keyboard to fight', 640, 686, { font: FONT(20, 500), align: 'center', stroke: 'rgba(10,7,20,0.9)', lw: 5 });
+      if (isTouchOnly() && invited) text(ctx, `Your friend is waiting! Open this link on a computer, or type ${invited} there.`, 640, 590, { font: FONT(26, 600), color: PAL.bone, align: 'center', stroke: 'rgba(10,7,20,0.9)', lw: 6 });
+      if (isTouchOnly()) text(ctx, 'Plug in a controller or keyboard to fight', 640, 686, { font: FONT(20, 500), align: 'center', stroke: 'rgba(10,7,20,0.9)', lw: 5 });
     },
     buttons: () => [{ label: 'Press any key', x: 0, y: 0, w: 1280, h: 720 }],
   };
