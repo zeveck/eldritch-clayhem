@@ -275,3 +275,13 @@ to about 7 points either way, not 3.5.
 
 **2026-12-26, after a fresh agent's review:** #90-#98 rewritten (errors fixed, less prescribed), #92 split: #99 (places in
 a room), #100 (more than eight bits of input). Agreed order: 90, 92, 91, 99, 100, 97, 93, 95, 94, 98, 96.
+
+**2026-12-26, moving this game to 2026.12.26.4** (#90-#100 released):
+
+72. **Browser tests of two players need two browsers.** Two contexts in one headless Chromium share a software graphics
+    process: both pages froze for seconds at a time, and the room lost the match ("interrupted") because nobody had
+    spoken for ten seconds. One browser per player ran at full speed. online.md could say so.
+73. **Both players silent for over ten seconds loses the match:** the room is put to sleep with the match only in memory.
+    Rare with two computers. Keeping the log of presses in storage now and then would bring it back.
+74. **`np.peer.here` is false for a hidden tab as well as a closed one,** so "left" must come from `peer.left`. Easy to get
+    wrong on the results: "Your friend left" for someone reading a message in another tab.

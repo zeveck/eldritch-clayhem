@@ -193,6 +193,7 @@ export function onlineBattle(app) {
       if (panel) panelUpdate();
 
       const sure = online.sure();
+      if (!sure) return; // (just left)
       if (tipT >= 0 && sure.round.phase === 'fight') { if (++tipT >= TIP_FRAMES * 3) { tipT = -1; save.set('tips', true); } }
       if (tipT > 0 && sure.round.n > 1) { tipT = -1; save.set('tips', true); }
       if (bigPlate && sure.f[you].mad) surelyMad = true;

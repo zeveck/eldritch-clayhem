@@ -17,7 +17,6 @@ import { sanitize } from '../game/src/save.js';
 import { build } from '../tools/bundle.mjs';
 import { versionFile } from '../tools/rules-id.mjs';
 import rules, * as R from '../game/rules.js';
-import { framesIn, readMessage } from '../server/guard.js';
 import { createGuard, withEvents } from '../game/src/ui/guard.js';
 import { createNav } from '../game/src/ui/nav.js';
 import { createMenu } from '../game/src/ui/menu.js';
@@ -1202,7 +1201,6 @@ test('12c. game/dist/game.js (the published bundle) is up to date with game/src 
 const BUTTONS = C.BTN_BITS, ATT = B.L | B.M | B.H | B.E;
 const nBits = (x) => { let n = 0; for (; x; x &= x - 1) n++; return n; };
 const steps = (s, a, b, n, from = 0) => { const evs = []; for (let i = 0; i < n; i++) evs.push(...rules.step(s, [a, b], from + i)); return evs; };
-const LEAVES = (i) => R.LEAVE[i & 1];
 const lobby = (seed = 5) => rules.init(seed, [null, null]);
 const P = (god, o = {}) => R.packPick({ god, ...o });
 
@@ -1313,8 +1311,8 @@ test('13d. online and local are the same fight; events carry their frame, and no
   }
   ok(local.match.over && events > 100, 'a whole match'); eq(rules.winner(s), local.match.winner, 'winner');
   const w = rules.winner(s), hp = s.sim.f.map((f) => f.hp).join();
-  steps(s, 253, 254, 1); for (let i = 0; i < 40; i++) rules.step(s, [LEAVES(i), 200], n + i);
-  eq(rules.winner(s), w, 'the winner stays'); eq(s.sim.f.map((f) => f.hp).join(), hp, 'health stays'); eq(s.left, -1, 'too late to leave');
+  for (let i = 0; i < 40; i++) rules.step(s, [i & 1 ? 9 : 27, 200], n + i);
+  eq(rules.winner(s), w, 'the winner stays'); eq(s.sim.f.map((f) => f.hp).join(), hp, 'health stays');
 });
 
 // Each god's compiled moves (startup, active, recovery, stun, damage, boxes…), hashed before the move.
@@ -1370,23 +1368,19 @@ test('13h. loading: 15 s at most; it waits for a hidden player', () => {
   steps(u, P(0, { locked: true }), 0, 10); eq(u.phase, 'pick', 'a hidden player\'s lock doesn\'t count'); steps(u, 0, R.BACK, 1); eq(u.phase, 'load', 'until they\'re back');
 });
 
-test('13i. leaving in each phase: 253 and 254 alternating for 8 frames, nothing less', () => {
+test('13i. leaving isn\'t a press: 253, 254 and 255 are nothing pressed, in every phase', () => {
   const at = { pick: () => lobby(), load: () => { const s = lobby(); steps(s, P(0, { locked: true }), P(1, { locked: true }), 1); return s; }, fight: () => rules.init(3, ['a', 'b']) };
-  for (const [phase, make] of Object.entries(at)) for (const side of [0, 1]) for (const start of [0, 1]) {
-    const s = make(); eq(s.phase, phase, 'phase');
-    const go = (n) => { const evs = []; for (let i = 0; i < n; i++) evs.push(...rules.step(s, side ? [0, LEAVES(i + start)] : [LEAVES(i + start), 0], i)); return evs; };
-    go(7); eq(rules.winner(s), null, '7 frames'); steps(s, 0, 0, 1); steps(s, ...(side ? [0, 253] : [253, 0]), 20); eq(rules.winner(s), null, 'one held value isn\'t leaving');
-    steps(s, 0, 0, 1); const evs = go(8);
-    eq(rules.winner(s), 1 - side, `${phase}: the other side wins`); ok(evs.some((e) => e.t === 'left' && e.side === side), 'left event');
-    const sum = checksum(s); steps(s, 40, 80, 30); eq(checksum(s), sum, 'nothing moves after'); eq(R.readMatch(s, side).left + R.readMatch(s, 1 - side).left, 'youfriend', 'who left');
+  for (const [phase, make] of Object.entries(at)) for (const v of [253, 254, 255]) {
+    const s = make(), still = make(); eq(s.phase, phase, 'phase');
+    steps(s, v, v, 60); steps(still, 0, 0, 60);
+    eq(checksum(s), checksum(still), `${phase}: ${v}`); eq(rules.winner(s), null, 'nobody won');
   }
-  const s = lobby(); for (let i = 0; i < 8; i++) rules.step(s, [LEAVES(i), LEAVES(i)], i); eq(rules.winner(s), 'draw', 'both at once');
 });
 
-test('13j. the version sees every rule: rulesId is fresh (node tools/rules-id.mjs) and in the state', () => {
+test('13j. the version sees every rule: it is fresh (node tools/rules-id.mjs), and netplay\'s fingerprint has it', () => {
   ok(readFileSync(join(ROOT, 'game/rules/version.js'), 'utf8') === versionFile(), 'out of date: run node tools/rules-id.mjs');
-  ok(versionFile().includes(`'${lobby().rulesId}'`), 'in the state');
-  const other = { ...rules, init: (a, b) => ({ ...rules.init(a, b), rulesId: 'another' }) };
+  ok(rules.version && versionFile().includes(`'${rules.version}'`), 'in the rules');
+  const other = { ...rules, version: 'another' };
   ok(fingerprint(rules) === fingerprint(rules) && fingerprint(other) !== fingerprint(rules), 'the fingerprint follows it');
   for (const v of [null, 'a', 'b']) ok(rules.checkPick(v), `pick ${v}`);
   for (const v of ['c', 0, {}, [], 'cthulhu', undefined]) ok(!rules.checkPick(v), 'a pick refused');
@@ -1420,12 +1414,14 @@ test('13k. two clients, 10 frames apart: the sender takes them through every pha
   const f = Math.floor((Math.min(...net.np.map((n) => n.confirmed())) - 5) / 60) * 60;
   eq(checksum(net.np[0].snaps.get(f)), checksum(net.np[1].snaps.get(f)), `frame ${f}`);
   ok(net.np[0].frame > 2500, 'it ran on'); eq(net.np[0].state.fighters.map((q) => q.god).join(), 'shub,migo', 'picks');
-  // One leaves; at "end" the other's copy may be behind: settle() catches it up.
-  senders[0].leave();
-  for (let i = 0; i < 30; i++) { net.sync(); senders[0].tick(net.np[0]); if (i < 14) senders[1].tick(net.np[1], {}); }
-  const b = net.np[1]; b.status = 'over'; ok(!senders[1].tick(b, {}), 'over: no more ticks');
-  R.settle(b, { frame: b.confirmed() });
-  eq(R.readMatch(b.state, 1).left, 'friend', 'settled'); eq(rules.winner(b.state), 1, 'winner');
+  // At "end" one copy may be behind the frame that decided it: netplay catches it up.
+  const [a, b] = net.np, sync = () => { net.sync(); senders[0].tick(a, {}); };
+  for (let i = 0; i < 30; i++) { sync(); if (i < 14) senders[1].tick(b, {}); }
+  const end = b.confirmed(); ok(b.frame < end, 'behind');
+  let told = null; b.on('end', (e) => { told = { ...e, at: b.frame }; });
+  b.receive({ t: 'end', winner: 1, why: 'won', f: end });
+  eq(told.at, end, 'caught up before the game is told'); a.settle(end);
+  eq(checksum(b.snaps.get(end)), checksum(a.snaps.get(end)), 'to the same state'); ok(!senders[1].tick(b, {}), 'over: no more ticks');
 });
 
 test('13l. back into a match after five minutes: replayed in under 3 s, to the same state', () => {
@@ -1453,13 +1449,9 @@ test('13m. the CPU\'s memory is kept only with a CPU; Training can switch one on
   s.ai[1] = null; step(s); eq(s.obs.length, 0, 'and forgets when switched off');
 });
 
-test('14a. server/guard.js: only press messages with whole, positive counts, 360 frames at most, reach gamegen\'s code', () => {
-  eq(framesIn([[0, 4]]), 4, 'four'); eq(framesIn([]), 0, 'none'); eq(framesIn([[9, 180], [0, 180]]), 360, 'the most');
-  for (const v of [[[0, 1e9]], [[0, 361]], [[0, 180], [0, 181]], [[0, 0]], [[0, -4]], [[0, 1.5]], [[0, '3']], [[0, null]], [[0]], [[0, 1, 2]], [5], 'x', null, undefined, {}]) eq(framesIn(v), -1, JSON.stringify(v) || 'undefined');
-  for (const raw of ['null', '5', '"x"', '[]', 'true', '{"t":"in"}', '{"t":"in","f":0,"i":[[0,1000000000]]}']) eq(readMessage(raw), null, raw);
-  eq(readMessage('{'), undefined, 'not JSON: worker.js closes it');
-  eq(readMessage('{"t":"here"}').t, 'here', 'here'); eq(readMessage('{"t":"in","f":3,"i":[[999,1]]}').f, 3, 'a press over 255 is worker.js\'s to refuse');
-  const w = readFileSync(join(ROOT, 'server/wrangler.jsonc'), 'utf8'); ok(/"main": "index\.js"/.test(w), 'the wrapper is what runs');
+test('14a. the server is gamegen\'s own, as it came: nothing of ours around it', () => {
+  const w = readFileSync(join(ROOT, 'server/wrangler.jsonc'), 'utf8');
+  ok(/"main": "worker\.js"/.test(w), 'worker.js is what runs'); ok(/"class_name": "Match"/.test(w) && /"new_sqlite_classes": \["Match"\]/.test(w), 'the room\'s class keeps its name');
 });
 
 // The real menu input (ui/nav.js), with keys and one controller the test works itself.
@@ -1522,7 +1514,8 @@ test('14d. storage the browser refuses is kept in memory', () => {
     const s = createStore('sessionStorage'); eq(s.getItem('k'), null, 'empty'); s.setItem('k', 5); eq(s.getItem('k'), '5', 'kept'); s.removeItem('k'); eq(s.getItem('k'), null, 'gone');
     Object.defineProperty(globalThis, 'sessionStorage', { configurable: true, value: { getItem: () => null, setItem() { throw new Error('full'); }, removeItem() {} } });
     const f = createStore('sessionStorage'); f.setItem('k', 'v'); eq(f.getItem('k'), 'v', 'a full one too');
-    ok(new Netplay({ server: 'ws://none', rules, storage: s }).storage === s, 'and netplay takes it');
+    Object.defineProperty(globalThis, 'sessionStorage', { configurable: true, get() { throw new Error('denied'); } });
+    ok(new Netplay({ server: 'ws://none', rules }).rejoin() === null, 'and netplay starts without it');
   } finally { if (had) Object.defineProperty(globalThis, 'sessionStorage', had); else delete globalThis.sessionStorage; }
 });
 

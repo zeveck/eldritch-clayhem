@@ -20,15 +20,13 @@ export const PICK_WARNING = 10;   // the last seconds of it, counted down
 export const LOAD_SECONDS = 15;   // then the fight starts whoever has loaded
 
 // ───────────────────────────── the wire ─────────────────────────────
-// 0 is nothing pressed in every phase, and 253, 254, 253… is leaving in every phase.
+// 0 is nothing pressed in every phase. (Leaving isn't a press: np.leave().)
 //   pick   1-72: god (9) × colour (2) × locked (2) × seen that god's Horror finish (2)
 //   load   252: loaded
 //   pick, load   73: this player's tab is hidden; 74: it's back (as is any pick, or "loaded")
 //   fight  0-251: 28 button sets × 9 directions
 
 export const LOADED = 252;
-export const LEAVE = [253, 254];
-export const LEAVE_FRAMES = 8;
 export const AWAY = 73;
 export const BACK = 74;
 
@@ -120,9 +118,7 @@ export function createPacker() {
 // Returns what np.tick() returned: false when this frame was held.
 export function createSender() {
   const packer = createPacker();
-  let leaving = 0;
   const value = (state, { buttons = 0, pick = null, loaded = false, away = false }, you) => {
-    if (leaving) return LEAVE[leaving & 1];
     if (state.phase === 'pick') return away ? AWAY : pick ? packPick(pick) : state.pick[you].away ? BACK : 0;
     if (state.phase === 'load') return away ? AWAY : loaded ? LOADED : state.pick[you].away ? BACK : 0;
     // The first frames of a fight may be a wrong guess that it had started (a replay
@@ -134,14 +130,11 @@ export function createSender() {
     tick(np, what = {}) {
       if (!np.state) return false;
       const ok = np.tick(value(np.state, what, np.you));
-      if (ok) { if (leaving) leaving++; else packer.sent(); }
+      if (ok) packer.sent();
       return ok;
     },
-    // Leave on purpose: keep ticking until 'end' (1 s at most), then np.leave().
-    leave() { if (!leaving) leaving = 1; },
-    get leaving() { return leaving > 0; },
     // For a rematch.
-    reset() { leaving = 0; packer.reset(); },
+    reset() { packer.reset(); },
   };
 }
 
@@ -152,14 +145,12 @@ const LETTERS = { a: 'cthulhu', b: 'shoggoth' };
 
 function init(seed, picks) {
   const s = {
-    rulesId: RULES_ID, seed: seed >>> 0, stage: ONLINE_STAGES[(seed >>> 0) % ONLINE_STAGES.length],
+    seed: seed >>> 0, stage: ONLINE_STAGES[(seed >>> 0) % ONLINE_STAGES.length],
     phase: 'pick', t: 0,
     // t: frames of the 90 s used. auto: the limit locked it. sent: anything highlighted yet.
     pick: [0, 1].map(() => ({ god: 0, color: 0, locked: false, seen: false, sent: false, auto: false, away: false, t: 0 })),
     loaded: [false, false],
     fighters: null,        // once both are locked: [{ god: id, color, changed }, …], as they're shown
-    leave: [{ last: 0, n: 0 }, { last: 0, n: 0 }],
-    left: -1,              // who left on purpose: 0, 1, or 2 for both at once
     hurt: [false, false],  // has lost any health this match (for "Flawless sanity!")
     sim: null,             // the fight (rules/sim.js), from its first frame
   };
@@ -186,32 +177,17 @@ function startFight(s) {
 }
 
 function step(s, inputs, frame) {
-  if (s.left >= 0) return []; // decided: nothing moves
   const evs = [];
   const ev = (t, data) => evs.push({ t, ...data });
   const v = [inputs[0] | 0, inputs[1] | 0];
-  if (!(s.sim && s.sim.match.over)) {
-    for (const i of [0, 1]) {
-      const l = s.leave[i], leaving = LEAVE.includes(v[i]);
-      l.n = !leaving ? 0 : v[i] === l.last ? 1 : l.n + 1;
-      l.last = leaving ? v[i] : 0;
-    }
-    const gone = s.leave.map((l) => l.n >= LEAVE_FRAMES);
-    if (gone[0] || gone[1]) {
-      s.left = gone[0] && gone[1] ? 2 : gone[0] ? 0 : 1;
-      ev('left', { side: s.left });
-    }
-  }
-  if (s.left < 0) {
-    if (s.phase === 'pick') picking(s, v, ev);
-    else if (s.phase === 'load') loading(s, v, ev);
-    else {
-      s.t++;
-      simStep(s.sim, unpackButtons(v[0]), unpackButtons(v[1]));
-      evs.push(...s.sim.ev);
-      s.sim.ev = [];
-      for (const i of [0, 1]) if (s.sim.f[i].hp < s.sim.f[i].maxHp) s.hurt[i] = true;
-    }
+  if (s.phase === 'pick') picking(s, v, ev);
+  else if (s.phase === 'load') loading(s, v, ev);
+  else {
+    s.t++;
+    simStep(s.sim, unpackButtons(v[0]), unpackButtons(v[1]));
+    evs.push(...s.sim.ev);
+    s.sim.ev = [];
+    for (const i of [0, 1]) if (s.sim.f[i].hp < s.sim.f[i].maxHp) s.hurt[i] = true;
   }
   for (const e of evs) e.f = frame;
   return evs;
@@ -253,7 +229,6 @@ function loading(s, v, ev) {
 }
 
 function winner(s) {
-  if (s.left >= 0) return s.left === 2 ? 'draw' : 1 - s.left;
   if (!s.sim || !s.sim.match.over) return null;
   return s.sim.match.winner === null ? 'draw' : s.sim.match.winner;
 }
@@ -276,32 +251,14 @@ export function readMatch(s, you = 0) {
   return {
     phase: s.phase, stage: s.stage, fighters: s.fighters, sim: s.sim,
     you: player(you), friend: player(1 - you),
-    left: s.left < 0 ? null : s.left === 2 ? 'both' : s.left === you ? 'you' : 'friend',
     winner: w,
-    flawless: (w === 0 || w === 1) && s.left < 0 && !s.hurt[w],
+    flawless: (w === 0 || w === 1) && !s.hurt[w],
   };
-}
-
-// On np's 'end', first: brings np.state up to the frame the server decided. np
-// stops ticking at once, so the last presses to arrive (the friend leaving, a
-// late hit) may not have been played yet. Then np.takeEvents() has the last ones.
-export function settle(np, end = {}) {
-  if (!np.state) return;
-  if (np.rollbackFrom < np.frame) {
-    const to = np.frame, from = np.snaps.get(np.rollbackFrom);
-    if (from) {
-      np.frame = np.rollbackFrom;
-      np.state = structuredClone(from);
-      while (np.frame < to) np.advance();
-    }
-  }
-  np.rollbackFrom = Infinity;
-  const upTo = Math.min(np.confirmed(), Number.isInteger(end.frame) ? end.frame : Infinity);
-  while (np.frame < upTo) np.advance();
 }
 
 export default {
   init, step, winner,
+  version: RULES_ID, // netplay's fingerprint plays two seconds: this sees the rest
   checkPick: (pick) => pick === null || pick === 'a' || pick === 'b',
   testPicks: ['a', 'b'],
 };

@@ -5,9 +5,11 @@
 //
 // Online, the server refuses a copy of the game with other rules, but the check
 // (netplay.js, `fingerprint`) plays only the first two seconds of one match: it
-// can't see a change to another god or a later rule. So rules.js puts this id in
-// the match's state: a hash of game/rules.js and every file in game/rules/
+// can't see a change to another god or a later rule. So rules.js passes this id
+// on as `version`: a hash of game/rules.js and every file in game/rules/
 // (version.js aside). Run it after any change to them, before tools/bundle.mjs.
+// (gamegen's rules-version.mjs does the same for games without this file, and
+// leaves this one's version.js alone.)
 
 import { readFileSync, writeFileSync, readdirSync, existsSync } from 'node:fs';
 import { createHash } from 'node:crypto';

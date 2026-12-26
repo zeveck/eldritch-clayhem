@@ -51,7 +51,7 @@ function tiles(ctx, code, y, { size = 104, cursor = -1, t = 0, shake = 0 } = {})
 function createOverlay(app, { fight = false } = {}) {
   const { ctx, nav, audio, online } = app;
   let menu = null, was = '';
-  const state = () => (online.leaving ? 'leaving' : online.lost ? 'lost' : online.goneFor !== null ? 'gone' : '');
+  const state = () => (online.lost ? 'lost' : online.goneFor !== null ? 'gone' : '');
   return {
     get kind() { return state(); },
     // True while it has the controls.
@@ -64,8 +64,7 @@ function createOverlay(app, { fight = false } = {}) {
     draw() {
       const k = state();
       if (!k) return;
-      shade(ctx, k === 'leaving' ? 0.5 : 0.62);
-      if (k === 'leaving') { text(ctx, 'Leaving…', 640, 370, { font: TITLE(56), color: PAL.yellow, align: 'center', stroke: PAL.abyss, lw: 8 }); return; }
+      shade(ctx, 0.62);
       clay(ctx, 270, 218, 740, 318, { fill: 'rgba(42,35,80,0.97)', glow: 'rgba(224,192,64,0.35)', r: 24 });
       text(ctx, k === 'lost' ? 'Reconnecting…' : 'Waiting for your friend to come back…', 640, k === 'lost' ? 298 : 284, { font: TITLE(k === 'lost' ? 56 : 42), color: PAL.yellow, align: 'center', maxW: 700 });
       if (k === 'lost') text(ctx, 'Your connection dropped. The room keeps your place for 30 seconds.', 640, 354, { font: FONT(22, 500), align: 'center', maxW: 700 });
@@ -264,6 +263,7 @@ export function problemScreen(app, o) {
     over: ['That match is over', 'Ask your friend for a new room, or make one and send them the link.', [make, enter, back]],
     busy: ['Too many new rooms', 'A lot of rooms were just made from here. Try again in a minute.', [again, back]],
     update: ['A new version is out', 'Your copy of the game is out of date: reload to play online.', [{ label: 'Reload', pick: () => app.go(updateScreen(app, o)) }, back]],
+    elsewhere: ['You\'re playing in another tab', 'This room is open in another tab: go on there.', [back]],
     lost: ['Lost the connection', 'The room kept your place for 30 seconds.', [make, back]],
   };
   const [title, subtitle, items] = P[o.why] || P.unreachable;
@@ -363,23 +363,23 @@ export function onlineResultsScreen(app, o) {
   const live = (items) => {
     if (online.starting) return null;
     const [a, b] = online.score;
-    // Gone: the server says so, or (one that doesn't say) this is why the match ended.
-    const again = online.again, here = online.friendHere, asked = again === 'asked' || again === 'connecting';
-    const late = asked && online.againFor > (here ? 60 : 20);
-    const gone = online.closed || here === false || (here === null && o.friendLeft) || late;
+    // Away: in another tab, or gone without a word. A rematch waits for them, for a while.
+    const again = online.again, away = online.friendAway, left = online.friendLeft;
+    const late = again && online.againFor > (away ? 20 : 60);
+    const gone = online.closed || left || late;
     const [first, second, last] = items;
     let status = '';
     first.hold = gone;
     if (gone) {
       first.label = 'Make a new room'; first.disabled = false; first.pick = () => online.create();
       second.hidden = second.disabled = true;
-      status = online.closed ? 'The room has closed.' : here === false || o.friendLeft ? (o.friendLeft ? '' : 'Your friend left.') : 'They may have gone.';
+      status = online.closed ? 'The room has closed.' : left ? (o.friendLeft ? '' : 'Your friend left.') : 'They may have gone.';
     } else {
       first.label = 'Rematch'; first.pick = rematch; second.hidden = false;
-      first.disabled = second.disabled = asked;
-      if (asked) status = again === 'connecting' ? 'Reconnecting…' : 'Waiting for your friend…';
-      else if (again === 'unreachable') status = 'Can\'t reach the room. Try again.';
+      first.disabled = second.disabled = !!again;
+      if (again) status = again === 'connecting' ? 'Reconnecting…' : 'Waiting for your friend…';
       else if (online.friendAgain) { status = 'Your friend wants a rematch!'; if (!heard) { heard = true; audio.play('unlock'); } }
+      else if (away) status = 'Your friend isn\'t here right now.';
       else if (o.friendLeft) status = 'Your friend is back.';
     }
     last.disabled = false;
@@ -400,6 +400,6 @@ export function onlineResultsScreen(app, o) {
   });
   return {
     ...inner, name: 'online-results', online: true,
-    sub: () => ({ ...o, again: online.again, friendAgain: online.friendAgain, closed: online.closed, friendHere: online.friendHere, starting: online.starting, score: online.score.slice() }),
+    sub: () => ({ ...o, again: online.again, friendAgain: online.friendAgain, closed: online.closed, friendAway: online.friendAway, left: online.friendLeft, starting: online.starting, score: online.score.slice() }),
   };
 }

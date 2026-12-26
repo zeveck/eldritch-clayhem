@@ -6,7 +6,7 @@
 // won, and a copy of the game that's been changed gets caught.
 import { DurableObject } from 'cloudflare:workers';
 import rules from '../game/rules.js';
-import { checksum, fingerprint, packInputs, unpackInputs } from '../game/netplay.js';
+import { checksum, fingerprint, inputMask, packInputs, unpackInputs } from '../game/netplay.js';
 
 const FPS = 60;
 const LETTERS = 'BCDFGHJKLMNPQRSTVWXZ'; // no vowels (no words), no look-alikes
@@ -20,6 +20,18 @@ const AHEAD = 3 * FPS;              // how far a player's inputs may run ahead o
 const QUIET = 3000;                 // a player silent this long (a hidden tab) counts as gone
 
 const text = (body, status = 200) => new Response(body, { status, headers: { 'content-type': 'text/plain' } });
+
+// How many frames a message's presses hold, or Infinity when they make no
+// sense. Counted before unpacking: a few characters can claim millions.
+function framesIn(runs) {
+  if (!Array.isArray(runs)) return Infinity;
+  let total = 0;
+  for (const run of runs) {
+    if (!Array.isArray(run) || run.length !== 2 || !Number.isInteger(run[1]) || run[1] < 1) return Infinity;
+    total += run[1];
+  }
+  return total;
+}
 
 let version;
 
@@ -113,22 +125,24 @@ export class Match extends DurableObject {
       if (meta) return text('In use.', 409);
       meta = this._meta = {
         code, tokens: [crypto.randomUUID(), null], picks: [null, null], ready: [false, false],
-        again: [false, false], status: 'waiting', gone: [0, 0], since: Date.now(), seed: 0, startedAt: 0,
+        again: [false, false], away: [false, false], status: 'waiting', gone: [0, 0], since: Date.now(), seed: 0, startedAt: 0,
       };
       p = 0;
     } else {
       if (!meta) return refuse('unknown');
-      if (meta.status === 'over' && !meta.again.some(Boolean) && token === null) return refuse('over');
+      if (meta.status === 'over' && token === null && !(meta.again.some(Boolean) && meta.tokens.every(Boolean))) return refuse('over');
       if (token) {
         p = meta.tokens.indexOf(token);
         if (p < 0) return refuse('unknown');
         for (const old of this.socketsOf(p)) try { old.close(4001, 'replaced'); } catch { /* gone */ }
-      } else if (!meta.tokens[1]) {
-        meta.tokens[1] = crypto.randomUUID();
-        p = 1;
-      } else return refuse('full');
+      } else {
+        p = meta.tokens.lastIndexOf(null); // the friend's place, or the maker's if they left it
+        if (p < 0) return refuse('full');
+        meta.tokens[p] = crypto.randomUUID();
+      }
     }
 
+    (meta.away ??= [false, false])[p] = false; // (a room from before this was kept has none)
     this.ctx.acceptWebSocket(server, ['p' + p]);
     server.serializeAttachment({ p });
     server.send(JSON.stringify({ t: 'room', code, you: p, token: meta.tokens[p] }));
@@ -140,15 +154,58 @@ export class Match extends DurableObject {
       else {
         meta.gone[p] = 0;
         this.m.heard[p] = Date.now();
+        this.m.pace = null;
+        if (this.m.idle === p) this.m.idle = null;
         server.send(JSON.stringify({ t: 'start', seed: meta.seed, picks: meta.picks, log: this.m.log.map(packInputs) }));
         this.sendTo(1 - p, { t: 'back' });
         if (!meta.gone[1 - p]) this.sendTo(p, { t: 'back' });
         else this.sendTo(p, { t: 'gone', seconds: Math.max(0, Math.ceil((meta.gone[1 - p] + WAIT_FOR_RETURN - Date.now()) / 1000)) });
       }
     }
+    if (meta.status === 'over' && meta.again[1 - p]) this.sendTo(p, { t: 'again', p: 1 - p }); // asked while they were away
     await this.save();
+    this.tellPeers(meta);
     await this.schedule();
     return new Response(null, { status: 101, webSocket: client });
+  }
+
+  // Start once both have asked to, and both are looking: a player who's off
+  // sending the link, or in another app, would lose without seeing it begin.
+  async startIfReady(meta) {
+    const asked = meta.status === 'waiting' ? meta.ready : meta.status === 'over' ? meta.again : [];
+    if ([0, 1].every((p) => asked[p] && !meta.away?.[p] && this.socketsOf(p).length)) await this.start();
+    else { await this.save(); this.tellPeers(meta); }
+  }
+
+  // Outside a match, tell each player about the other: in the room, ready (or
+  // wanting a rematch), or gone for good after one. In a match, 'gone' and
+  // 'back' say it. Older copies of the game ignore this message.
+  tellPeers(meta, closing) {
+    if (meta.status === 'playing') return;
+    for (const p of [0, 1]) {
+      const q = 1 - p;
+      const over = meta.status === 'over', left = over && !meta.tokens[q];
+      this.sendTo(p, { t: 'peer', here: !left && !meta.away?.[q] && this.socketsOf(q).some((s) => s !== closing), ready: !!(over ? meta.again : meta.ready)[q], left });
+    }
+  }
+
+  // p chose to go: a match ends at once, for the one who stays, and the place
+  // is free (before a match, for anyone with the link).
+  async leave(ws, p, meta) {
+    meta.tokens[p] = null;
+    if (meta.status === 'playing') await this.end(1 - p, 'forfeit');
+    meta.ready[p] = meta.again[p] = false;
+    meta.picks[p] = null;
+    ws.close(1000, 'left');
+    if (!meta.tokens.some(Boolean)) { await this.closeRoom(); return; }
+    await this.save();
+    this.tellPeers(meta, ws);
+  }
+
+  async closeRoom() {
+    for (const ws of this.ctx.getWebSockets()) try { ws.close(4002, 'closed'); } catch { /* gone */ }
+    this._meta = null;
+    await this.ctx.storage.deleteAll(); // the code can be used again
   }
 
   async webSocketMessage(ws, raw) {
@@ -161,9 +218,12 @@ export class Match extends DurableObject {
 
     let msg;
     try { msg = JSON.parse(raw); } catch { ws.close(1007, 'not JSON'); return; }
+    if (msg === null || typeof msg !== 'object') { ws.close(1007, 'not a message'); return; }
     const { p } = ws.deserializeAttachment();
     const meta = await this.meta();
     if (!meta) { ws.close(4000, 'unknown'); return; }
+
+    if (msg.t === 'leave') { await this.leave(ws, p, meta); return; }
 
     if (msg.t === 'ready' || msg.t === 'again') {
       const pick = msg.pick ?? null;
@@ -173,9 +233,12 @@ export class Match extends DurableObject {
       meta.picks[p] = pick;
       if (msg.t === 'ready' && meta.status === 'waiting') meta.ready[p] = true;
       if (msg.t === 'again' && meta.status === 'over') { meta.again[p] = true; this.sendTo(1 - p, { t: 'again', p }); }
-      const both = (a) => a[0] && a[1] && this.socketsOf(0).length && this.socketsOf(1).length;
-      if ((meta.status === 'waiting' && both(meta.ready)) || (meta.status === 'over' && both(meta.again))) await this.start();
-      else await this.save();
+      await this.startIfReady(meta);
+      return;
+    }
+    if (msg.t === 'away' && meta.status !== 'playing') { // the page was hidden, or is back
+      (meta.away ??= [false, false])[p] = msg.away === true;
+      await this.startIfReady(meta);
       return;
     }
 
@@ -186,26 +249,25 @@ export class Match extends DurableObject {
     // gone quiet with the socket still open (a hidden tab, a phone switched
     // to another app), counts as gone, so p isn't left frozen.
     this.m.heard[p] = now;
-    if (meta.gone[p]) { meta.gone[p] = 0; this.sendTo(1 - p, { t: 'back' }); await this.save(); await this.schedule(); }
+    if (meta.gone[p] && this.m.idle !== p) await this.back(p);
     const q = 1 - p;
     if (!meta.gone[q] && now - this.m.heard[q] > QUIET) {
-      meta.gone[q] = now;
-      this.sendTo(p, { t: 'gone', seconds: WAIT_FOR_RETURN / 1000 });
-      await this.save(); await this.schedule();
+      await this.goneQuiet(q, now);
     }
+    await this.checkPace(now);
 
     if (msg.t === 'in') {
       const log = this.m.log[p];
-      if (!Number.isInteger(msg.f) || !Array.isArray(msg.i) || msg.f > log.length) { ws.close(1008, 'bad inputs'); return; }
-      let list;
-      try { list = unpackInputs(msg.i); } catch { ws.close(1008, 'bad inputs'); return; }
-      if (list.length > 2 * AHEAD || !list.every((v) => Number.isInteger(v) && v >= 0 && v <= 255)) { ws.close(1008, 'bad inputs'); return; }
+      if (!Number.isInteger(msg.f) || msg.f > log.length || framesIn(msg.i) > 2 * AHEAD) { ws.close(1008, 'bad inputs'); return; }
+      let list = unpackInputs(msg.i);
+      if (!list.every((v) => Number.isInteger(v) && v >= 0 && v <= inputMask(rules))) { ws.close(1008, 'bad inputs'); return; }
       list = list.slice(log.length - msg.f); // drop any we already have
       if (!list.length) return;
       const clock = (now - this.m.startedAt) / 1000 * FPS;
       if (this.env.SPEED_CHECK !== 'off' && log.length + list.length > clock + AHEAD) { ws.close(1008, 'too fast'); return; }
       const f = log.length;
       for (const v of list) log.push(v);
+      if (this.m.idle === p && log.length >= this.m.log[1 - p].length) await this.back(p); // caught up
       this.sendTo(1 - p, { t: 'in', f, i: packInputs(list), ...(Number.isInteger(msg.n) ? { n: msg.n, r: Number.isInteger(msg.r) ? Math.min(msg.r, 5000) : 0 } : {}) });
       await this.referee();
       return;
@@ -219,6 +281,34 @@ export class Match extends DurableObject {
       return;
     }
     // 'here': nothing to do; it only keeps the room awake while someone waits.
+  }
+
+  async goneQuiet(p, now) {
+    (await this.meta()).gone[p] = now;
+    this.sendTo(1 - p, { t: 'gone', seconds: WAIT_FOR_RETURN / 1000 });
+    await this.save(); await this.schedule();
+  }
+  async back(p) {
+    (await this.meta()).gone[p] = 0;
+    this.m.pace = null;
+    if (this.m.idle === p) this.m.idle = null;
+    this.sendTo(1 - p, { t: 'back' });
+    await this.save(); await this.schedule();
+  }
+
+  // A player can say they're here and still send no presses, which holds the
+  // other one up. Both then say only 'here', so the one who counts as gone is
+  // the one with fewer presses in, and next to none in the last few seconds.
+  // Only catching up brings them back.
+  async checkPace(now) {
+    const m = this.m, { gone } = await this.meta(), sizes = m.log.map((l) => l.length);
+    if (gone[0] || gone[1]) { m.pace = null; return; }
+    m.pace ??= { at: now, sizes };
+    const spent = now - m.pace.at;
+    if (spent < QUIET) return;
+    const q = sizes[0] < sizes[1] ? 0 : 1;
+    if (sizes[q] < sizes[1 - q] && sizes[q] - m.pace.sizes[q] < spent / 1000 * FPS / 10) { m.idle = q; await this.goneQuiet(q, now); }
+    m.pace = null;
   }
 
   // Play the match forward as far as both players' inputs go.
@@ -249,12 +339,13 @@ export class Match extends DurableObject {
     meta.status = 'playing';
     meta.ready = [true, true];
     meta.again = [false, false];
+    meta.away = [false, false];
     meta.gone = [0, 0];
     meta.startedAt = Date.now();
     this.m = {
       state: rules.init(meta.seed, meta.picks), frame: 0, log: [[], []],
       sums: new Map(), pending: [new Map(), new Map()], startedAt: meta.startedAt,
-      heard: [meta.startedAt, meta.startedAt],
+      heard: [meta.startedAt, meta.startedAt], idle: null, pace: null,
     };
     await this.save();
     this.sendAll({ t: 'start', seed: meta.seed, picks: meta.picks });
@@ -273,6 +364,7 @@ export class Match extends DurableObject {
     this.m = null;
     await this.save();
     this.sendAll({ t: 'end', ...meta.last });
+    this.tellPeers(meta);
     await this.schedule();
   }
 
@@ -286,13 +378,14 @@ export class Match extends DurableObject {
     const { p } = ws.deserializeAttachment();
     if (this.socketsOf(p).some((s) => s !== ws)) return; // replaced by a newer one
     const meta = await this.meta();
-    if (!meta) return;
+    if (!meta || !meta.tokens[p]) return; // closed, or left on purpose
     if (meta.status === 'playing' && !meta.gone[p]) {
       meta.gone[p] = Date.now();
       this.sendTo(1 - p, { t: 'gone', seconds: WAIT_FOR_RETURN / 1000 });
     }
     if (meta.status !== 'playing') meta.since = Date.now();
     await this.save();
+    this.tellPeers(meta, ws);
     await this.schedule();
   }
 
@@ -318,9 +411,7 @@ export class Match extends DurableObject {
       if (gone.length) { await this.end(1 - gone[0], 'forfeit'); return; }
       if (now >= meta.startedAt + LONGEST_MATCH) { await this.end(null, 'timeout'); return; }
     } else if (now >= meta.since + IDLE_ROOM) {
-      for (const ws of this.ctx.getWebSockets()) try { ws.close(4002, 'closed'); } catch { /* gone */ }
-      this._meta = null;
-      await this.ctx.storage.deleteAll(); // the code can be used again
+      await this.closeRoom();
       return;
     }
     await this.schedule();

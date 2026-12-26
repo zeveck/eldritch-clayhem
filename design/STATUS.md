@@ -116,3 +116,12 @@ Plans page: yes (--no-confirm)
 - Merge check passed 2026-12-23 (fixed: online prompts had lost their keys). Publishing: server https://eldritch-clayhem.royal-firefly-5112.workers.dev, workflow online.yml.
 - ONLINE PLAY LIVE 2026-12-23 (55963b4): full match + rematch played on the live site (24 ms ping, 60 fps), reload, full room, wrong code, returning players' update, phone link all fine. Later: "Counter!" over the first Snap Out plate; "Update ready" row crowds the menu's prompts; Firefox, Safari and two real computers untested. Next: decide what to file in zeveck/gamegen (gamegen-notes.md J onward).
 - OPEN BUG, filed as #8, not fixed: hitstop freezes the button ages, so two presses up to 15 frames apart around a hit count as the H+E (Madness) or L+M (Throw) chord; meant to be 2 frames. Fix: compare real press frames in game/rules/sim.js readAttack and the late chord. Needs tests, the full AI harness, rules-id, bundle, and a server deploy when published.
+
+## Change: gamegen 2026.12.26.4's online code (2026-12-26)
+
+- `game/netplay.js` and `server/worker.js` are the new released copies. The server is now gamegen's `worker.js` alone (wrangler's `main`): `index.js` and `guard.js` are gone, so `publish.sh online-files` can update this game from now on.
+- Gone from the game, because gamegen does it: saved places and their locks, reconnecting on the results, the last hit (`settle`), confirmed events, the leaving presses (253/254), the ping workaround. `online.js` keeps the score and gods for a way back, by the place's token. `rules.version` replaces `rulesId` in the state; `tools/rules-id.mjs` still writes it.
+- Dropped on purpose: counting a player under a third of the clock as gone. On a slow machine it ended real matches as forfeits. gamegen's rule (next to no presses) stays.
+- New for players: "Your friend isn't here right now." on the results (Rematch waits for them); a match waits for a maker whose tab is hidden; "You're playing in another tab".
+- Proof: 85 tests; `online-lobby.mjs` all pass; gamegen's bots, all checks, and two whole matches at 150-180 ms ping (1.1-1.4% of frames held); real browsers with real keys: match and rematch, reload, drop, duplicated tab, closed tab, leaving while picking, fighting and on the results, blocked storage, an old page told to update.
+- Not tested: Firefox, Safari, two real computers. When both pages freeze for over ten seconds at once, the match is lost ("interrupted"); it was so before too.

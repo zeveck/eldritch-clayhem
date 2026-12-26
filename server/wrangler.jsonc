@@ -2,8 +2,7 @@
 // Only pages at ALLOWED_ORIGINS (and on this machine) may connect.
 {
   "name": "eldritch-clayhem",
-  // index.js wraps gamegen's worker.js, which stays as it came.
-  "main": "index.js",
+  "main": "worker.js",
   "compatibility_date": "2026-04-07",
   "workers_dev": true,
   "durable_objects": { "bindings": [{ "name": "MATCH", "class_name": "Match" }] },

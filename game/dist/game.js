@@ -10931,7 +10931,7 @@ function pickQuote(winner) {
 
 // ── netplay.js ──
 __defs.set("netplay.js", (__exports) => {
-Object.defineProperties(__exports, { "fnv": { get: () => fnv, enumerable: true }, "checksum": { get: () => checksum, enumerable: true }, "fingerprint": { get: () => fingerprint, enumerable: true }, "packInputs": { get: () => packInputs, enumerable: true }, "unpackInputs": { get: () => unpackInputs, enumerable: true }, "serverAddress": { get: () => serverAddress, enumerable: true }, "Netplay": { get: () => Netplay, enumerable: true } });
+Object.defineProperties(__exports, { "fnv": { get: () => fnv, enumerable: true }, "checksum": { get: () => checksum, enumerable: true }, "inputMask": { get: () => inputMask, enumerable: true }, "fingerprint": { get: () => fingerprint, enumerable: true }, "packInputs": { get: () => packInputs, enumerable: true }, "unpackInputs": { get: () => unpackInputs, enumerable: true }, "serverAddress": { get: () => serverAddress, enumerable: true }, "Netplay": { get: () => Netplay, enumerable: true } });
 // gamegen's online play (--online): two players, a room code, rollback.
 // Copied into each online game unchanged (references/online.md and
 // online-rollback.md): the game supplies its rules, this does the rest.
@@ -10941,17 +10941,21 @@ Object.defineProperties(__exports, { "fnv": { get: () => fnv, enumerable: true }
 //     init(seed, picks) -> state      plain data: integers, strings, booleans,
 //                                     arrays and objects; no floats, no classes
 //     step(state, inputs, frame)      inputs: [p0, p1], each an integer 0..255
-//                                     (a bitmask of buttons); changes state in
+//                                     (a bitmask of buttons; inputBits, 8 to
+//                                     16, asks for more); changes state in
 //                                     place; may return events, e.g.
 //                                     [{ sound: 'hit' }], for drawing and sound
 //     winner(state) -> null | 0 | 1 | 'draw'
+//     version                         optional: names these rules by their files
+//                                     (scripts/rules-version.mjs), so any
+//                                     change to them is noticed
 //     checkPick(pick) -> boolean      optional: is a pick (a fighter) allowed
 //                                     (null when nothing was picked)
 //   };
 //
 // create() or join(code), then ready(pick); the game's fixed 60-a-second
 // loop calls tick(input) once a step; draw from
-// np.state, play np.takeEvents(). No DOM here: it runs in Node for the bots.
+// np.state, play np.takeEvents() (and np.takeConfirmed()). No DOM here: it runs in Node for the bots.
 
 const FPS = 60;
 
@@ -10962,17 +10966,25 @@ function fnv(text) { // the checksum both sides use: FNV-1a over the JSON
 }
 function checksum(state) { return fnv(JSON.stringify(state)); }
 
-// Which rules these are: two seconds of a match from fixed presses, summed.
+// The largest input the rules take: 8 bits, unless they ask for up to 16.
+function inputMask({ inputBits = 8 }) {
+  if (!Number.isInteger(inputBits) || inputBits < 8 || inputBits > 16) throw new Error(`rules.inputBits is ${inputBits}: it can be 8 to 16`);
+  return 2 ** inputBits - 1;
+}
+
+// Which rules these are: two seconds of a match from fixed presses, summed,
+// and the rules' own version, which sees what those two seconds don't reach.
 // The server checks it, so an old copy of the game (cached, or a tab left
 // open) is told to reload rather than drifting apart from a newer server.
 function fingerprint(rules) {
   const state = rules.init(12345, rules.testPicks || [null, null]);
+  const mask = inputMask(rules);
   let x = 1;
   for (let f = 0; f < 120; f++) {
     x = (Math.imul(x, 1103515245) + 12345) >>> 0;
-    rules.step(state, [(x >>> 8) & 255, (x >>> 16) & 255], f);
+    rules.step(state, [(x >>> 8) & mask, (x >>> 16) & mask], f);
   }
-  return checksum(state);
+  return checksum(state) + (rules.version ? '-' + rules.version : '');
 }
 
 // Run-length inputs on the wire: [[input, count], ...].
@@ -10991,33 +11003,45 @@ function unpackInputs(runs) {
 }
 
 // Where the server is: ?server= wins (testing), then a local one when the
-// game is served from this machine, then the published one.
+// game is served from this machine, then the published one. Null when the
+// game was published without one: every try is then 'unreachable'.
 function serverAddress(published) {
   const g = globalThis.location;
   const asked = g && new URLSearchParams(g.search).get('server');
   if (asked) return asked;
   if (g && /^(localhost|127\.0\.0\.1)$/.test(g.hostname)) return 'http://127.0.0.1:8787';
-  return published;
+  return /^(https?|wss?):\/\//.test(published) ? published : null;
 }
 
-function memoryStorage() { // for Node (the bots): sessionStorage's three calls
+function pageStorage(kind) { // reading these throws where the browser blocks storage
+  if (typeof document === 'undefined') return memoryStorage();
+  try { return globalThis[kind] || memoryStorage(); } catch { return memoryStorage(); }
+}
+function readJSON(storage, key) { try { return JSON.parse(storage.getItem(key)); } catch { return null; } }
+function memoryStorage() { // for Node (the bots) too: sessionStorage's three calls
   const m = new Map();
   return { getItem: (k) => m.get(k) ?? null, setItem: (k, v) => m.set(k, String(v)), removeItem: (k) => m.delete(k) };
 }
 
 class Netplay {
-  constructor({ server, rules, inputDelay = 2, maxRollback = 12, storage = globalThis.sessionStorage || memoryStorage() }) {
-    this.server = server.replace(/\/$/, '').replace(/^http/, 'ws');
+  constructor({ server, rules, inputDelay = 2, maxRollback = 12, storage = pageStorage('sessionStorage'), places = pageStorage('localStorage') }) {
+    this.server = server && server.replace(/\/$/, '').replace(/^http/, 'ws');
     this.rules = rules;
     this.version = fingerprint(rules);
+    this.mask = inputMask(rules);
     this.inputDelay = inputDelay;
     this.maxRollback = maxRollback;
-    this.storage = storage;
+    this.storage = storage; // this tab's place in a room, for a reload
+    this.places = places;   // this browser's, for a tab closed by mistake
+    this.onVisibility = () => this.sayAway();
     this.handlers = {};
     this.reset();
     this.ping = 0;        // round trip, ms
     this.quality = 'good';// 'good' or 'slow'
     this.status = 'idle'; // idle, connecting, waiting, playing, paused, over, error
+    // The other player: in the room, ready (or, after a match, wanting a
+    // rematch), gone for good. Null: not known (an older server doesn't say).
+    this.peer = { here: null, ready: null, left: false };
   }
 
   on(name, fn) { (this.handlers[name] ||= []).push(fn); return this; }
@@ -11033,19 +11057,42 @@ class Netplay {
     this.state = null;
     this.events = [];
     this.seen = new Set();
+    this.byFrame = new Map(); // frame -> its events, as last played
+    this.sure = 0;            // frames whose events takeConfirmed() has given
     this.sumsSent = 0;
     this.stallCredit = 0;
     this.waitSince = 0;
     this.lastSend = 0;
     this.theirFrame = 0; this.theirFrameAt = 0; this.theirPing = 0;
+    this.holds = [];         // when frames were lately held for the other's inputs
     this.held = { waiting: 0, evening: 0 }; // frames held: for the other's inputs, or to even out the clocks
   }
 
   // Make a room: resolves with { code }; join: with the code a friend gave.
   // Then ready(pick) once this player has picked (a fighter, or null): the
   // match starts when both are ready.
-  create() { return this.connect('/new?v=' + this.version); }
-  join(code) { return this.connect('/room/' + encodeURIComponent(code.trim().toUpperCase()) + '?v=' + this.version); }
+  // join: a place this browser already had in that room, and no open tab
+  // holds, is taken up again (a match may then resume).
+  create() { this.attempt = {}; return this.connect('/new?v=' + this.version); }
+  async join(code) {
+    code = code.trim().toUpperCase();
+    const attempt = this.attempt = {};
+    this.left = false; this.status = 'connecting';
+    for (const [token, place] of globalThis.navigator?.locks ? Object.entries(this.kept()) : []) {
+      if (place.server !== this.server || place.code !== code || !await this.hold(token, 3)) continue;
+      if (this.attempt !== attempt) throw new Error('left');
+      this.recall(place);
+      try { return await this.connect(this.roomPath(code, token), true); } catch (e) {
+        if (this.attempt !== attempt) throw e;
+        if (e.message !== 'unknown') { if (this.status === 'connecting') this.fail(e.message); throw e; }
+        this.forget(token); // the room no longer knows it: come in as anyone would
+        this.recall({});
+      }
+    }
+    if (this.attempt !== attempt) throw new Error('left');
+    return this.connect(this.roomPath(code));
+  }
+  roomPath(code, token) { return '/room/' + encodeURIComponent(code) + '?v=' + this.version + (token ? '&token=' + encodeURIComponent(token) : ''); }
   ready(pick = null) {
     this.pick = pick; this.picked = true;
     this.save();
@@ -11053,58 +11100,126 @@ class Netplay {
   }
   // After a reload or a lost connection: back into the same match, if any.
   rejoin() {
-    const saved = this.storage && this.storage.getItem('netplay');
-    if (!saved) return null;
-    const { code, token, pick, picked } = JSON.parse(saved);
-    this.pick = pick ?? null; this.picked = !!picked;
-    return this.connect('/room/' + code + '?v=' + this.version + '&token=' + encodeURIComponent(token));
+    const saved = this.token ? this.place() : this.storage && readJSON(this.storage, 'netplay');
+    return saved && saved.token ? this.resume(saved) : null;
   }
+  async resume(saved) {
+    const attempt = this.attempt = {};
+    this.left = false;
+    if (this.status !== 'reconnecting' && !this.returning) this.status = 'connecting';
+    // A duplicated tab has a copy of the place: the tab that holds it keeps
+    // it. (Tried for a moment: a reloaded page may still be letting go.)
+    const ours = await this.hold(saved.token, 15);
+    if (this.attempt !== attempt) throw new Error('left');
+    if (!ours) { if (this.storage) this.storage.removeItem('netplay'); this.fail('elsewhere'); throw new Error('elsewhere'); }
+    this.recall(saved);
+    this.code = saved.code; this.token = saved.token;
+    return this.connect(this.roomPath(saved.code, saved.token));
+  }
+  // On purpose: a match being played ends at once, and the other player wins.
   leave() {
+    this.send({ t: 'leave' });
     this.left = true;
-    this.token = null;
-    if (this.storage) this.storage.removeItem('netplay');
+    this.attempt = null;
+    this.forget(this.token);
+    this.pick = null; this.picked = this.asked = this.told = this.returning = false;
+    this.peer = { here: null, ready: null, left: false };
+    globalThis.document?.removeEventListener('visibilitychange', this.onVisibility);
     if (this.ws) this.ws.close(1000, 'left');
     this.status = 'idle';
   }
 
+  place() { return { code: this.code, token: this.token, pick: this.pick, picked: this.picked, told: this.told, asked: this.asked }; }
+  recall({ pick, picked, told, asked }) { this.pick = pick ?? null; this.picked = !!picked; this.told = !!told; this.asked = !!asked; }
   save() {
-    if (this.storage && this.token) this.storage.setItem('netplay', JSON.stringify({ code: this.code, token: this.token, pick: this.pick, picked: this.picked }));
+    if (!this.token) return;
+    try { if (this.storage) this.storage.setItem('netplay', JSON.stringify(this.place())); } catch { /* full: no way back after a reload */ }
+    this.keep({ ...this.kept(), [this.token]: { ...this.place(), server: this.server, at: Date.now() } });
+  }
+  forget(token) {
+    this.letGo();
+    if (this.token === token) this.token = null;
+    if (this.storage) this.storage.removeItem('netplay');
+    const all = this.kept();
+    delete all[token];
+    this.keep(all);
+  }
+  // This browser's places, by token; a room that old has closed.
+  kept() {
+    const all = (this.places && readJSON(this.places, 'netplay-places')) || {};
+    return Object.fromEntries(Object.entries(all).filter(([, place]) => Date.now() - place?.at < 60 * 60 * 1000));
+  }
+  keep(all) { try { if (this.places) this.places.setItem('netplay-places', JSON.stringify(all)); } catch { /* full */ } }
+
+  // Hold a place for as long as this tab is open, so no other tab takes it.
+  // False when another one has it. Browsers without locks always say yes.
+  async hold(token, tries = 1) {
+    const locks = globalThis.navigator?.locks;
+    if (!locks || this.holding === token) return true;
+    for (;;) {
+      const got = await new Promise((say) => {
+        locks.request('netplay-' + token, { ifAvailable: true }, (lock) => {
+          if (!lock) { say(false); return null; }
+          this.letGo();
+          this.holding = token;
+          say(true);
+          return new Promise((done) => { this.release = done; });
+        }).catch(() => say(true));
+      });
+      if (got || --tries <= 0) return got;
+      await new Promise((r) => setTimeout(r, 100));
+    }
+  }
+  letGo() { this.holding = null; if (this.release) this.release(); this.release = null; }
+
+  // Outside a match, say when this page is hidden: the match waits.
+  sayAway(away = !!globalThis.document?.hidden) {
+    if (this.status === 'waiting' || this.status === 'over') this.send({ t: 'away', away });
   }
 
-  connect(path) {
+  // quiet: being refused only rejects (join has another way in to try).
+  connect(path, quiet = false) {
     this.left = false;
-    if (this.status !== 'reconnecting') this.status = 'connecting';
+    if (this.status !== 'reconnecting' && !this.returning) this.status = 'connecting';
     return new Promise((resolve, reject) => {
       let ws;
-      try { ws = new WebSocket(this.server + path); } catch (e) { this.fail('unreachable'); reject(e); return; }
+      try { if (!this.server) throw new Error('unreachable'); ws = new WebSocket(this.server + path); } catch (e) { this.fail('unreachable'); reject(e); return; }
       this.ws = ws;
       let opened = false;
       ws.onopen = () => { opened = true; this.startPings(); };
       ws.onmessage = (e) => {
+        if (this.ws !== ws || this.left) return;
         if (e.data === 'pong') { if (this.pingAt) { this.ping = Date.now() - this.pingAt; this.pingAt = 0; } return; }
         const m = JSON.parse(e.data);
         if (m.t === 'room') resolve(m);
-        if (m.t === 'refused') reject(new Error(m.why));
+        if (m.t === 'refused') { reject(new Error(m.why)); if (quiet) return; }
         this.receive(m);
       };
       ws.onclose = (e) => {
-        clearInterval(this.pingTimer);
+        reject(new Error(this.left ? 'left' : 'unreachable')); // (nothing, once it has resolved)
         if (this.ws !== ws) return;
+        clearInterval(this.pingTimer);
+        if (this.left) return;
         if (!opened) {
-          reject(new Error('unreachable'));
-          if (this.status !== 'reconnecting') this.fail('unreachable');
+          if (this.status !== 'reconnecting' && !this.returning) this.fail('unreachable');
           return;
         }
-        if (this.left || this.status === 'over' || this.status === 'error') return;
-        this.status = 'reconnecting';
-        this.emit('lost', { code: e.code });
+        if (this.status === 'error' || (quiet && this.status === 'connecting')) return;
+        if (e.code === 4001) { this.letGo(); this.fail('elsewhere'); return; } // another tab has this place now
+        if (this.status === 'over') { // on the results: back in quietly
+          if (e.code === 4002) { this.closed(); return; }
+          this.returning = true;
+        } else {
+          this.status = 'reconnecting';
+          this.emit('lost', { code: e.code });
+        }
         // Back in by itself, while the room still holds our place (30 s).
         let tries = 0;
+        const loop = this.loop = {};
         const again = () => {
-          if (this.left || this.status !== 'reconnecting') return;
-          if (++tries > 18) { this.fail('lost'); return; }
-          const p = this.rejoin();
-          if (!p) { this.fail('lost'); return; }
+          if (this.loop !== loop || this.left || (this.status !== 'reconnecting' && !this.returning)) return;
+          const p = ++tries > 18 ? null : this.rejoin();
+          if (!p) { if (this.returning) this.closed(); else this.fail('lost'); return; }
           p.catch(() => setTimeout(again, 1500));
         };
         setTimeout(again, 500);
@@ -11112,10 +11227,20 @@ class Netplay {
     });
   }
 
+  setPeer(now) {
+    const next = { ...this.peer, ...now }, was = this.peer;
+    if (next.here === was.here && next.ready === was.ready && next.left === was.left) return;
+    this.peer = next;
+    this.emit('peer', next);
+  }
+  // The room has gone from under the results: no rematch now.
+  closed() { this.returning = false; this.setPeer({ here: false, ready: false, left: true }); }
+
   fail(why) { this.status = 'error'; this.emit('error', { why }); }
 
   startPings() {
     clearInterval(this.pingTimer);
+    this.pingAt = 0; // one the last connection never answered isn't late on this one
     const ping = () => {
       if (this.ws.readyState !== 1) return;
       if (this.pingAt && Date.now() - this.pingAt > 3000) this.ping = Date.now() - this.pingAt; // no answer: slow
@@ -11132,7 +11257,12 @@ class Netplay {
       case 'room':
         this.you = m.you; this.code = m.code; this.token = m.token;
         this.save();
-        if (this.picked) this.send({ t: 'ready', pick: this.pick }); // back in, before the match: still ready
+        this.hold(m.token);
+        globalThis.document?.addEventListener('visibilitychange', this.onVisibility);
+        if (globalThis.document?.hidden) this.send({ t: 'away', away: true });
+        if (this.asked) this.send({ t: 'again', pick: this.pick }); // a rematch, asked for meanwhile
+        if (this.returning) { this.returning = false; break; } // the results are still showing: nothing to tell the game
+        if (this.picked && !this.asked) this.send({ t: 'ready', pick: this.pick }); // back in, before the match: still ready
         if (this.status === 'connecting' || this.status === 'reconnecting') this.status = 'waiting';
         // Back after a lost connection: 'start' (with the match so far) or
         // 'end' (it finished while we were away) follows.
@@ -11154,9 +11284,13 @@ class Netplay {
         this.sumsSent = Math.floor(upTo / FPS);
         while (this.frame < this.local.length - this.inputDelay) this.advance();
         this.events = [];
+        this.sure = upTo;
         this.prune();
         this.startedAt = Date.now() - this.frame * 1000 / FPS;
         this.status = 'playing';
+        this.returning = this.asked = this.told = false;
+        this.save();
+        this.setPeer({ here: true, ready: true, left: false });
         this.emit('start', { seed: m.seed, picks: m.picks, resumed: !!m.log });
         break;
       }
@@ -11173,18 +11307,25 @@ class Netplay {
         if (Number.isInteger(m.n)) { this.theirFrame = m.n; this.theirFrameAt = Date.now(); this.theirPing = m.r || 0; }
         break;
       }
-      case 'gone': if (this.status === 'playing') this.status = 'paused'; this.emit('gone', { seconds: m.seconds }); break;
-      case 'back': this.status = 'playing'; this.emit('back', {}); break;
+      case 'gone': if (this.status === 'playing') this.status = 'paused'; this.setPeer({ here: false }); this.emit('gone', { seconds: m.seconds }); break;
+      case 'back': this.status = 'playing'; this.setPeer({ here: true }); this.emit('back', {}); break;
+      case 'peer': this.setPeer({ here: m.here, ready: m.ready, left: m.left }); break;
       case 'end':
+        if (this.status === 'over') break; // told again, on coming back
+        this.settle(m.f);
         this.status = 'over'; // the room stays saved: a reload can still rematch
-        this.emit('end', { winner: m.winner, why: m.why, who: m.who, frame: m.f, you: this.you });
+        this.setPeer({ ready: false });
+        this.emit('end', { winner: m.winner, why: m.why, who: m.who, frame: m.f, you: this.you, repeat: !!this.told });
+        this.told = true;
+        this.save();
+        if (globalThis.document?.hidden) this.sayAway(); // ended without them seeing
         break;
-      case 'again': this.emit('again', { who: m.p }); break; // the other one wants a rematch
-      case 'refused': this.fail(m.why); break; // full, unknown, over, busy, update
+      case 'again': this.setPeer({ ready: true }); this.emit('again', { who: m.p }); break; // the other one wants a rematch
+      case 'refused': if (this.returning) this.closed(); else { if (m.why === 'unknown') this.forget(this.token); this.fail(m.why); } break; // full, unknown, over, busy, update
     }
   }
 
-  rematch(pick = this.pick) { this.pick = pick; this.save(); this.send({ t: 'again', pick }); }
+  rematch(pick = this.pick) { this.pick = pick; this.asked = true; this.save(); this.send({ t: 'again', pick }); }
 
   // What the other player pressed on frame f, or our guess.
   guess(f) {
@@ -11203,10 +11344,31 @@ class Netplay {
     const ev = this.rules.step(this.state, this.inputsFor(f), f);
     this.frame = f + 1;
     this.snaps.set(this.frame, structuredClone(this.state));
+    this.byFrame.set(f, ev || []);
     if (ev) for (const e of ev) {
       const key = f + ':' + JSON.stringify(e);
       if (!this.seen.has(key)) { this.seen.add(key); this.events.push(e); }
     }
+  }
+
+  // Replay from the first wrong guess, if any.
+  replay() {
+    if (this.rollbackFrom < this.frame) {
+      const to = this.frame;
+      this.frame = this.rollbackFrom;
+      this.state = structuredClone(this.snaps.get(this.frame));
+      while (this.frame < to) this.advance();
+    }
+    this.rollbackFrom = Infinity;
+  }
+
+  // The server has decided the match, on frame f: catch up to it. Presses go
+  // out a little early, so it can be ahead of us, by the hit that won it.
+  settle(f) {
+    if (!this.state) return;
+    this.replay();
+    const upTo = Math.min(this.confirmed(), Number.isInteger(f) ? f : 0);
+    while (this.frame < upTo) this.advance();
   }
 
   confirmed() { return Math.min(this.local.length, this.remote.length); }
@@ -11216,15 +11378,7 @@ class Netplay {
   tick(input = 0) {
     if (this.status === 'paused') { this.heartbeat(); return false; }
     if (this.status !== 'playing') return false;
-    // Replay from the first wrong guess, if any.
-    if (this.rollbackFrom < this.frame) {
-      const to = this.frame;
-      this.frame = this.rollbackFrom;
-      this.state = structuredClone(this.snaps.get(this.frame));
-      while (this.frame < to) this.advance();
-    }
-    this.rollbackFrom = Infinity;
-
+    this.replay();
     const conf = this.confirmed();
     // Too far ahead of what's confirmed: hold, so a replay stays short.
     if (this.frame - conf >= this.maxRollback) { this.held.waiting++; this.slow(true); this.sendInputs(true); this.heartbeat(); return false; }
@@ -11237,7 +11391,7 @@ class Netplay {
     if (this.theirFrameAt && this.frame - theirs > 1) this.stallCredit += 1;
     if (this.stallCredit >= 20) { this.stallCredit = 0; this.held.evening++; this.sendInputs(true); return false; }
 
-    this.local.push(input & 255);       // takes effect after the delay
+    this.local.push(input & this.mask); // takes effect after the delay
     this.advance();
     this.slow(false);
     this.sendInputs(false);
@@ -11247,7 +11401,13 @@ class Netplay {
   }
 
   slow(holding) {
-    const q = holding || this.ping > 250 ? 'slow' : 'good';
+    // Slow is a good part of the last second and a half held, or a slow answer;
+    // good again only once neither is so, or it would flicker.
+    const now = Date.now();
+    if (holding) this.holds.push(now);
+    while (this.holds.length && now - this.holds[0] > 1500) this.holds.shift();
+    const was = this.quality === 'slow';
+    const q = this.holds.length >= (was ? 1 : 8) || this.ping > (was ? 200 : 250) ? 'slow' : 'good';
     if (holding && !this.waitSince) this.waitSince = Date.now();
     if (!holding) this.waitSince = 0;
     if (q !== this.quality) { this.quality = q; this.emit('quality', { quality: q }); }
@@ -11289,10 +11449,19 @@ class Netplay {
     const keep = Math.min(this.confirmed(), this.sumsSent * FPS + FPS) - this.maxRollback - 2;
     for (const f of this.snaps.keys()) if (f < keep && f % FPS !== 0) this.snaps.delete(f);
     for (const f of this.snaps.keys()) if (f < keep - 4 * FPS) this.snaps.delete(f);
+    for (const f of this.byFrame.keys()) if (f < this.frame - 10 * FPS) this.byFrame.delete(f); else break;
   }
 
   // New sounds and effects since last asked, each once (a replay never repeats one).
   takeEvents() { const e = this.events; this.events = []; return e; }
+
+  // The events of frames both players' presses have settled, each once: what
+  // really happened, a moment later, with nothing a replay took back.
+  takeConfirmed() {
+    const upTo = Math.min(this.confirmed(), this.rollbackFrom, this.frame), out = [];
+    for (; this.sure < upTo; this.sure++) out.push(...(this.byFrame.get(this.sure) || []));
+    return out;
+  }
 }
 });
 
@@ -11300,12 +11469,12 @@ class Netplay {
 __defs.set("rules/version.js", (__exports) => {
 Object.defineProperties(__exports, { "RULES_ID": { get: () => RULES_ID, enumerable: true } });
 // rules/version.js: GENERATED by tools/rules-id.mjs from game/rules.js and game/rules/ (do not edit).
-const RULES_ID = '6d93e0edd5e2';
+const RULES_ID = 'd3f7e4a5ddee';
 });
 
 // ── rules.js ──
 __defs.set("rules.js", (__exports) => {
-Object.defineProperties(__exports, { "packPick": { get: () => packPick, enumerable: true }, "unpackPick": { get: () => unpackPick, enumerable: true }, "packButtons": { get: () => packButtons, enumerable: true }, "unpackButtons": { get: () => unpackButtons, enumerable: true }, "createPacker": { get: () => createPacker, enumerable: true }, "createSender": { get: () => createSender, enumerable: true }, "readMatch": { get: () => readMatch, enumerable: true }, "settle": { get: () => settle, enumerable: true }, "GODS": { get: () => GODS, enumerable: true }, "ONLINE_STAGES": { get: () => ONLINE_STAGES, enumerable: true }, "PICK_SECONDS": { get: () => PICK_SECONDS, enumerable: true }, "PICK_WARNING": { get: () => PICK_WARNING, enumerable: true }, "LOAD_SECONDS": { get: () => LOAD_SECONDS, enumerable: true }, "LOADED": { get: () => LOADED, enumerable: true }, "LEAVE": { get: () => LEAVE, enumerable: true }, "LEAVE_FRAMES": { get: () => LEAVE_FRAMES, enumerable: true }, "AWAY": { get: () => AWAY, enumerable: true }, "BACK": { get: () => BACK, enumerable: true }, "default": { get: () => __default, enumerable: true } });
+Object.defineProperties(__exports, { "packPick": { get: () => packPick, enumerable: true }, "unpackPick": { get: () => unpackPick, enumerable: true }, "packButtons": { get: () => packButtons, enumerable: true }, "unpackButtons": { get: () => unpackButtons, enumerable: true }, "createPacker": { get: () => createPacker, enumerable: true }, "createSender": { get: () => createSender, enumerable: true }, "readMatch": { get: () => readMatch, enumerable: true }, "GODS": { get: () => GODS, enumerable: true }, "ONLINE_STAGES": { get: () => ONLINE_STAGES, enumerable: true }, "PICK_SECONDS": { get: () => PICK_SECONDS, enumerable: true }, "PICK_WARNING": { get: () => PICK_WARNING, enumerable: true }, "LOAD_SECONDS": { get: () => LOAD_SECONDS, enumerable: true }, "LOADED": { get: () => LOADED, enumerable: true }, "AWAY": { get: () => AWAY, enumerable: true }, "BACK": { get: () => BACK, enumerable: true }, "default": { get: () => __default, enumerable: true } });
 // game/rules.js: an online match, for the game and the server alike
 // (design/GAME_DESIGN.md, "Online play"). Wraps the fight (rules/sim.js, the
 // same one the local modes use) with what comes before it: picking and loading.
@@ -11328,15 +11497,13 @@ const PICK_WARNING = 10;   // the last seconds of it, counted down
 const LOAD_SECONDS = 15;   // then the fight starts whoever has loaded
 
 // ───────────────────────────── the wire ─────────────────────────────
-// 0 is nothing pressed in every phase, and 253, 254, 253… is leaving in every phase.
+// 0 is nothing pressed in every phase. (Leaving isn't a press: np.leave().)
 //   pick   1-72: god (9) × colour (2) × locked (2) × seen that god's Horror finish (2)
 //   load   252: loaded
 //   pick, load   73: this player's tab is hidden; 74: it's back (as is any pick, or "loaded")
 //   fight  0-251: 28 button sets × 9 directions
 
 const LOADED = 252;
-const LEAVE = [253, 254];
-const LEAVE_FRAMES = 8;
 const AWAY = 73;
 const BACK = 74;
 
@@ -11428,9 +11595,7 @@ function createPacker() {
 // Returns what np.tick() returned: false when this frame was held.
 function createSender() {
   const packer = createPacker();
-  let leaving = 0;
   const value = (state, { buttons = 0, pick = null, loaded = false, away = false }, you) => {
-    if (leaving) return LEAVE[leaving & 1];
     if (state.phase === 'pick') return away ? AWAY : pick ? packPick(pick) : state.pick[you].away ? BACK : 0;
     if (state.phase === 'load') return away ? AWAY : loaded ? LOADED : state.pick[you].away ? BACK : 0;
     // The first frames of a fight may be a wrong guess that it had started (a replay
@@ -11442,14 +11607,11 @@ function createSender() {
     tick(np, what = {}) {
       if (!np.state) return false;
       const ok = np.tick(value(np.state, what, np.you));
-      if (ok) { if (leaving) leaving++; else packer.sent(); }
+      if (ok) packer.sent();
       return ok;
     },
-    // Leave on purpose: keep ticking until 'end' (1 s at most), then np.leave().
-    leave() { if (!leaving) leaving = 1; },
-    get leaving() { return leaving > 0; },
     // For a rematch.
-    reset() { leaving = 0; packer.reset(); },
+    reset() { packer.reset(); },
   };
 }
 
@@ -11460,14 +11622,12 @@ const LETTERS = { a: 'cthulhu', b: 'shoggoth' };
 
 function init(seed, picks) {
   const s = {
-    rulesId: RULES_ID, seed: seed >>> 0, stage: ONLINE_STAGES[(seed >>> 0) % ONLINE_STAGES.length],
+    seed: seed >>> 0, stage: ONLINE_STAGES[(seed >>> 0) % ONLINE_STAGES.length],
     phase: 'pick', t: 0,
     // t: frames of the 90 s used. auto: the limit locked it. sent: anything highlighted yet.
     pick: [0, 1].map(() => ({ god: 0, color: 0, locked: false, seen: false, sent: false, auto: false, away: false, t: 0 })),
     loaded: [false, false],
     fighters: null,        // once both are locked: [{ god: id, color, changed }, …], as they're shown
-    leave: [{ last: 0, n: 0 }, { last: 0, n: 0 }],
-    left: -1,              // who left on purpose: 0, 1, or 2 for both at once
     hurt: [false, false],  // has lost any health this match (for "Flawless sanity!")
     sim: null,             // the fight (rules/sim.js), from its first frame
   };
@@ -11494,32 +11654,17 @@ function startFight(s) {
 }
 
 function step(s, inputs, frame) {
-  if (s.left >= 0) return []; // decided: nothing moves
   const evs = [];
   const ev = (t, data) => evs.push({ t, ...data });
   const v = [inputs[0] | 0, inputs[1] | 0];
-  if (!(s.sim && s.sim.match.over)) {
-    for (const i of [0, 1]) {
-      const l = s.leave[i], leaving = LEAVE.includes(v[i]);
-      l.n = !leaving ? 0 : v[i] === l.last ? 1 : l.n + 1;
-      l.last = leaving ? v[i] : 0;
-    }
-    const gone = s.leave.map((l) => l.n >= LEAVE_FRAMES);
-    if (gone[0] || gone[1]) {
-      s.left = gone[0] && gone[1] ? 2 : gone[0] ? 0 : 1;
-      ev('left', { side: s.left });
-    }
-  }
-  if (s.left < 0) {
-    if (s.phase === 'pick') picking(s, v, ev);
-    else if (s.phase === 'load') loading(s, v, ev);
-    else {
-      s.t++;
-      simStep(s.sim, unpackButtons(v[0]), unpackButtons(v[1]));
-      evs.push(...s.sim.ev);
-      s.sim.ev = [];
-      for (const i of [0, 1]) if (s.sim.f[i].hp < s.sim.f[i].maxHp) s.hurt[i] = true;
-    }
+  if (s.phase === 'pick') picking(s, v, ev);
+  else if (s.phase === 'load') loading(s, v, ev);
+  else {
+    s.t++;
+    simStep(s.sim, unpackButtons(v[0]), unpackButtons(v[1]));
+    evs.push(...s.sim.ev);
+    s.sim.ev = [];
+    for (const i of [0, 1]) if (s.sim.f[i].hp < s.sim.f[i].maxHp) s.hurt[i] = true;
   }
   for (const e of evs) e.f = frame;
   return evs;
@@ -11561,7 +11706,6 @@ function loading(s, v, ev) {
 }
 
 function winner(s) {
-  if (s.left >= 0) return s.left === 2 ? 'draw' : 1 - s.left;
   if (!s.sim || !s.sim.match.over) return null;
   return s.sim.match.winner === null ? 'draw' : s.sim.match.winner;
 }
@@ -11584,32 +11728,14 @@ function readMatch(s, you = 0) {
   return {
     phase: s.phase, stage: s.stage, fighters: s.fighters, sim: s.sim,
     you: player(you), friend: player(1 - you),
-    left: s.left < 0 ? null : s.left === 2 ? 'both' : s.left === you ? 'you' : 'friend',
     winner: w,
-    flawless: (w === 0 || w === 1) && s.left < 0 && !s.hurt[w],
+    flawless: (w === 0 || w === 1) && !s.hurt[w],
   };
-}
-
-// On np's 'end', first: brings np.state up to the frame the server decided. np
-// stops ticking at once, so the last presses to arrive (the friend leaving, a
-// late hit) may not have been played yet. Then np.takeEvents() has the last ones.
-function settle(np, end = {}) {
-  if (!np.state) return;
-  if (np.rollbackFrom < np.frame) {
-    const to = np.frame, from = np.snaps.get(np.rollbackFrom);
-    if (from) {
-      np.frame = np.rollbackFrom;
-      np.state = structuredClone(from);
-      while (np.frame < to) np.advance();
-    }
-  }
-  np.rollbackFrom = Infinity;
-  const upTo = Math.min(np.confirmed(), Number.isInteger(end.frame) ? end.frame : Infinity);
-  while (np.frame < upTo) np.advance();
 }
 
 const __default = {
   init, step, winner,
+  version: RULES_ID, // netplay's fingerprint plays two seconds: this sees the rest
   checkPick: (pick) => pick === null || pick === 'a' || pick === 'b',
   testPicks: ['a', 'b'],
 };
@@ -11647,11 +11773,12 @@ Object.defineProperties(__exports, { "codeIn": { get: () => codeIn, enumerable: 
 //   - opens the screen each phase of the match calls for;
 //   - hands on what happened: at once (hits, dust), or once both sides' presses
 //     have confirmed it (announcer, Madness, KO, Horror);
-//   - keeps this player's seat: over a reload (sessionStorage), and for a tab
-//     closed by mistake (local, behind a Web Lock per seat).
+//   - keeps what the screens need to come back as they were (the score, the gods),
+//     beside the place in the room that netplay.js keeps: over a reload, and for a
+//     tab closed by mistake.
 
 const { Netplay, serverAddress } = __req("netplay.js");
-const { default: rules, createSender, readMatch, settle } = __req("rules.js");
+const { default: rules, createSender, readMatch } = __req("rules.js");
 const { B } = __req("rules/consts.js");
 const { loadSprites, makeLook, releaseSprites } = __req("src/render/sprites.js");
 const { loadImg } = __req("src/ui/kit.js");
@@ -11660,15 +11787,15 @@ const { createStore } = __req("src/store.js");
 
 const SERVER = 'https://eldritch-clayhem.royal-firefly-5112.workers.dev'; // the published server
 const STEP = 1000 / 60;
-const RECORD = 'ecl-online';    // sessionStorage: this tab's match, for a reload
-const SEATS = 'ecl-seats';      // localStorage: { code: { side: { token, at } } }
-const SEAT_LIFE = 60 * 60 * 1000;
+const RECORDS = 'ecl-online';   // localStorage: { a place's token: { rec, at } }, see record()
+const RECORD_LIFE = 60 * 60 * 1000;
 const RELOADED = 'ecl-online-reloaded';
 const BUTTONS = B.L | B.M | B.H | B.E | B.THROW | B.MAD | B.SNAP | B.DASH;
 const CODE = /^[BCDFGHJKLMNPQRSTVWXZ]{5}$/;
 const SLOW_FOR = 30;            // frames of a slow connection before it says so
 
 const session = createStore('sessionStorage'), local = createStore('localStorage');
+local.removeItem('ecl-seats'); // (an older version's)
 
 const read = (store, key) => { try { return JSON.parse(store.getItem(key) || 'null'); } catch { return null; } };
 const write = (store, key, v) => { try { if (v === null) store.removeItem(key); else store.setItem(key, JSON.stringify(v)); } catch {} };
@@ -11685,112 +11812,74 @@ function createOnline(app) {
   const { input, save, audio } = app;
   let np = null, sender = null;
   let S = null;            // this session (one room), see fresh()
-  let release = null;      // lets go of the seat's Web Lock
   const title = document.title;
   const address = serverAddress(SERVER);
   const available = /^(https?|wss?):\/\//.test(address);
 
   const fresh = () => ({
-    code: '', you: 0, screen: '', asked: '', // asked: 'create' | 'join' | 'resume'
-    roomAt: 0, arrivedAt: 0, resumed: false,
+    code: '', you: 0, token: '', screen: '', asked: '', // asked: 'create' | 'join' | 'resume'
+    rec: null,             // what was kept of this room, coming back to it
+    roomAt: 0, arrivedAt: 0, chimed: false,
     want: null,            // { god, color, locked }: this player's picking
     loaded: false, mute: false, block: 0,
     auto: false,           // a rematch with the same god: locked at once
-    startedAt: 0, now: [], held: [], recent: [],
+    startedAt: 0, now: [], recent: [],
     lost: false, goneUntil: 0,
-    leaving: 0, then: null,
     ended: null, play: null,
-    score: [0, 0], again: '', againAt: 0, friendAgain: false, closed: false,
-    friendHere: null,      // after a match: still in the room? null: the server hasn't said
-    returning: false,
-    slow: [], heldBefore: 0, slowFor: 0, steadyAt: 0,
+    score: [0, 0], again: false, againAt: 0,
+    slowFor: 0, steadyAt: 0,
   });
 
-  // ── seats ──
-  function seatsOf(code) {
-    let all = read(local, SEATS);
-    if (!all || typeof all !== 'object') all = {};
-    for (const c of Object.keys(all)) {
-      const seats = all[c] && typeof all[c] === 'object' ? all[c] : {};
-      for (const p of Object.keys(seats)) if (!(Date.now() - seats[p]?.at < SEAT_LIFE)) delete seats[p];
-      if (!Object.keys(seats).length) delete all[c];
-    }
-    return { all, mine: all[code] || {} };
+  // ── the match, kept for a way back ──
+  function records() {
+    const all = read(local, RECORDS) || {};
+    return Object.fromEntries(Object.entries(all).filter(([, r]) => r?.rec && Date.now() - r.at < RECORD_LIFE));
   }
-  function keepSeat(rec) {
-    const { all, mine } = seatsOf(S.code);
-    (all[S.code] ||= {})[S.you] = { token: np.token, at: Date.now(), rec: rec || mine[S.you]?.rec || null };
-    write(local, SEATS, all);
-  }
-  function dropSeat(code, side) {
-    const { all } = seatsOf(code);
-    if (!all[code]) return;
-    delete all[code][side];
-    if (!Object.keys(all[code]).length) delete all[code];
-    write(local, SEATS, all);
-  }
-  // Hold the lock that says a live tab has this seat. False when another tab has it.
-  async function lockSeat(code, side) {
-    if (!navigator.locks) return true;
-    freeSeat();
-    return new Promise((got) => {
-      navigator.locks.request(`ecl-seat-${code}-${side}`, { ifAvailable: true }, (lock) => {
-        if (!lock) { got(false); return null; }
-        return new Promise((done) => { release = done; got(true); });
-      }).catch(() => got(true));
-    });
-  }
-  function freeSeat() { release?.(); release = null; }
-
-  // ── the match, kept for a reload ──
+  const recordOf = (token) => records()[token]?.rec || null;
+  function dropRecord(token) { const all = records(); delete all[token]; write(local, RECORDS, all); }
   function record(more = {}) {
-    if (!S) return;
+    if (!S?.token) return;
     const m = np?.state && readMatch(np.state, np.you);
-    const old = read(session, RECORD);
+    const old = recordOf(S.token);
     const seed = np?.seed ?? S.rec?.seed ?? null;
-    const same = old && old.code === S.code && old.seed === seed ? old : {};
     const rec = {
-      ...same, code: S.code, you: S.you, score: S.score, seed,
+      ...(old && old.seed === seed ? old : {}), code: S.code, you: S.you, score: S.score, seed,
       ...(m?.fighters ? { gods: m.fighters.map((f) => f.god), looks: m.fighters.map((f) => (f.color ? 'p2' : null)) } : {}),
       ...(m ? { stage: m.stage, picks: [0, 1].map((i) => (i === np.you ? m.you.god : m.friend.god)) } : {}),
       want: S.want, ...more,
     };
-    write(session, RECORD, rec);
-    keepSeat(rec);
+    write(local, RECORDS, { ...records(), [S.token]: { rec, at: Date.now() } });
+  }
+  function recall(rec) {
+    S.rec = rec; S.score = rec.score || [0, 0]; S.want = rec.want || null;
+    S.arrivedAt = 1; // (no "Your friend is here!" for someone who knew)
   }
 
   // ── connecting ──
   function connect() {
-    np = new Netplay({ server: address, rules, storage: session });
-    hear(np);
+    np = new Netplay({ server: address, rules });
     sender = createSender();
     const mine = np, on = (name, fn) => np.on(name, (e) => { if (np === mine) fn(e || {}); });
     on('room', ({ code, you }) => {
       const first = !S.code;
-      S.code = code; S.you = you; S.roomAt = performance.now(); S.lost = false;
-      keepSeat();
-      if (!release) lockSeat(code, you);
-      if (S.ended) { // back in the results' room; a rematch asked for before is asked again
-        watch();
-        if (S.again) { if (S.again !== 'asked') S.againAt = performance.now(); S.again = 'asked'; np.rematch(); }
-        return;
-      }
-      if (first && S.asked !== 'resume') { np.ready(); record(); }
-      if (first && S.asked === 'create') show('room');
+      S.code = code; S.you = you; S.token = np.token; S.roomAt = performance.now(); S.lost = false;
+      if (!first) return;
+      const rec = !S.rec && recordOf(np.token); // (the link opened again, after a tab closed by mistake)
+      if (rec && rec.code === code) recall(rec);
+      if (!np.picked) np.ready();
+      record();
+      if (S.asked === 'create') show('room');
     });
+    // Nothing starts while the maker is off sending the link: this calls them back.
+    on('peer', ({ here }) => { if (here && S.screen === 'room' && document.hidden) arrive(); });
     on('start', ({ resumed }) => {
-      const rejoined = resumed;
-      S.lost = false; S.goneUntil = 0; S.resumed = rejoined; S.startedAt = performance.now();
-      S.now = []; S.held = []; S.recent = []; S.heldBefore = 0; S.friendHere = null; steady();
-      if (!rejoined) {
+      S.lost = false; S.goneUntil = 0; S.startedAt = performance.now();
+      S.now = []; S.recent = []; steady();
+      if (!resumed) {
         sender.reset();
-        S.ended = null; S.play = null; S.loaded = false; S.again = ''; S.friendAgain = false; S.mute = false; S.block = 0;
+        S.ended = null; S.play = null; S.loaded = false; S.again = false; S.mute = false; S.block = 0;
         S.want = { god: S.want?.god || (S.you === 0 ? 'cthulhu' : 'shoggoth'), color: S.want?.color || 0, locked: S.auto };
-        if (!S.arrivedAt) {
-          S.arrivedAt = performance.now();
-          audio.play('unlock');
-          if (document.hidden) document.title = 'Your friend is here!';
-        }
+        if (!S.arrivedAt) { S.arrivedAt = performance.now(); if (!S.chimed) arrive(); }
       } else {
         const p = readMatch(np.state, np.you).you;
         if (p.chosen || !S.want) S.want = { god: p.god, color: p.color, locked: p.locked };
@@ -11800,60 +11889,21 @@ function createOnline(app) {
     });
     on('gone', ({ seconds }) => { steady(); S.goneUntil = performance.now() + seconds * 1000; });
     on('back', () => { steady(); S.goneUntil = 0; });
-    on('lost', () => { steady(); S.lost = true; np.pingAt = 0; np.ping = 0; }); // (netplay would wait for the lost ping's answer for ever)
-    on('again', () => { S.friendAgain = true; });
+    on('lost', () => { steady(); S.lost = true; });
     on('end', (end) => {
-      settle(np, end);
-      if (S.leaving) { finishLeaving(); return; }
-      if (S.ended) return; // told again, after reconnecting for a rematch
       take(end.frame);
       S.lost = false; S.goneUntil = 0;
       finish(end);
     });
-    on('error', ({ why }) => {
-      if (S.leaving) { finishLeaving(); return; }
-      if (S.ended) { if (why !== 'unreachable' && why !== 'lost') { S.closed = true; S.again = ''; } return; } // (comeBack() tries again)
-      fail(why);
-    });
+    on('error', ({ why }) => fail(why));
+  }
+  function arrive() {
+    S.chimed = true;
+    audio.play('unlock');
+    if (document.hidden) document.title = 'Your friend is here!';
   }
   // One side has just gone or come back: the frames held for that aren't a slow connection.
-  function steady() { S.slow = []; S.slowFor = 0; S.steadyAt = performance.now() + 1500; }
-  // The messages server/index.js adds to gamegen's (netplay.js ignores them).
-  function hear(mine) {
-    const receive = mine.receive;
-    mine.receive = (m) => {
-      receive.call(mine, m);
-      if (np !== mine || !S || m.t !== 'friend' || !S.ended) return;
-      S.friendHere = !!m.here;
-      if (!m.here) S.friendAgain = false;
-    };
-  }
-  // On the results nothing reconnects by itself (netplay's match is over): this does,
-  // so the friend isn't told this player left because of a moment without a network.
-  function watch() {
-    const mine = S, ws = np.ws;
-    ws?.addEventListener('close', (e) => {
-      if (S !== mine || np?.ws !== ws || !S.ended) return;
-      if (e.code === 4002) { S.closed = true; S.again = ''; } else if (e.code !== 4001) comeBack(); // (4001: another tab has the seat)
-    });
-  }
-  async function comeBack(wait = 500) {
-    if (S.returning) return;
-    const mine = S, open = () => np?.ws?.readyState === 1;
-    S.returning = true;
-    for (let i = 0; i < 6; i++) {
-      await sleep(i ? 2500 : wait);
-      if (S !== mine || !S.ended || S.closed || open()) break;
-      np.pingAt = 0; np.ping = 0;
-      const p = np.rejoin();
-      if (!p) { S.closed = true; break; }
-      await p.catch(() => {});
-      if (S !== mine || S.closed || open()) break;
-    }
-    if (S !== mine) return;
-    S.returning = false;
-    if (S.ended && !open() && !S.closed && S.again) S.again = 'unreachable';
-  }
+  function steady() { S.slowFor = 0; S.steadyAt = performance.now() + 1500; }
   // No answer at all (a server that never replies): the same as not reachable.
   function giveUpSoon() {
     const mine = np;
@@ -11874,26 +11924,12 @@ function createOnline(app) {
     giveUpSoon();
     np.create().catch(() => {});
   }
-  async function join(code) {
+  function join(code) { // (netplay takes up a place this browser already had there)
     if (!begin('join')) return;
     S.joining = code;
-    const mine = S;
-    show('connecting');
-    // A seat this browser had here, if no live tab holds it.
-    let token = null;
-    if (navigator.locks) for (const [side, seat] of Object.entries(seatsOf(code).mine)) {
-      if (await lockSeat(code, side)) { token = seat.token; mine.seat = side; mine.rec = seat.rec; break; }
-    }
-    if (S !== mine) return;
-    connect();
+    connect(); show('connecting');
     giveUpSoon();
-    if (token) {
-      write(session, 'netplay', { code, token, pick: null, picked: true });
-      write(session, RECORD, S.rec);
-      if (S.rec) { S.score = S.rec.score || [0, 0]; S.want = S.rec.want || null; S.arrivedAt = 1; }
-      S.back = true;
-      np.rejoin().catch(() => {});
-    } else np.join(code).catch(() => {});
+    np.join(code).catch(() => {});
   }
 
   // After a reload in a room: back to it, with the match's art fetched first.
@@ -11910,79 +11946,58 @@ function createOnline(app) {
     const saved = read(session, 'netplay');
     const link = invited();
     if (!available || !saved || !CODE.test(saved.code) || typeof saved.token !== 'string' || (link && link !== saved.code)) { forget(); return false; }
-    const rec = read(session, RECORD);
-    const r = rec && rec.code === saved.code ? rec : null;
+    const r = recordOf(saved.token);
     begin('resume');
-    if (r) { S.score = r.score || [0, 0]; S.want = r.want || null; S.you = r.you | 0; S.rec = r; }
-    S.arrivedAt = 1; // (no "Your friend is here!" for someone who knew)
+    S.token = saved.token; S.arrivedAt = 1;
+    if (r) { recall(r); S.you = r.you | 0; }
+    connect();
     show('resume');
     clearInvite();
     const mine = S;
     (async () => {
-      // A copy of this tab (Duplicate tab) has the same seat: the first one keeps it.
-      const side = r ? r.you : Object.entries(seatsOf(saved.code).mine).find(([, s]) => s.token === saved.token)?.[0] ?? 0;
-      let mineToo = false;
-      for (let i = 0; i < 15 && !(mineToo = await lockSeat(saved.code, side)); i++) await sleep(100);
+      // A copy of this tab (Duplicate tab) has the same place: the first one keeps it.
+      const ours = await np.hold(saved.token, 15);
       if (S !== mine) return;
-      if (!mineToo) { forget(); S = null; app.go(app.screens.title()); return; }
+      if (!ours) { np = null; S = null; clock.stop(); forget(); app.go(app.screens.title()); return; }
       if (r?.gods) {
         const g = r.gods.filter(Boolean), looks = r.looks || [];
         releaseSprites(g, looks);
         await Promise.race([Promise.all([...g.map((x) => loadSprites(x).promise), ...looks.map((l, i) => l && makeLook(g[i], l) && null), r.stage && loadImg(stageUrl(r.stage))]), sleep(15000)]);
       }
       if (S !== mine) return;
-      connect();
       giveUpSoon();
       (np.rejoin() || Promise.reject()).catch(() => {});
     })().catch(() => { if (S === mine) { close(); app.go(app.screens.title()); } });
     return true;
   }
-  function forget() { write(session, 'netplay', null); write(session, RECORD, null); }
+  function forget() { write(session, 'netplay', null); }
 
   // ── leaving ──
-  function close() { // let go of everything, at once
-    if (np) { const n = np; np = null; n.leave(); }
-    if (S?.code) dropSeat(S.code, S.you);
-    freeSeat();
+  function close() { // let go of everything, at once; the friend is told, and wins a match that's on
+    const n = np, token = S?.token;
+    np = null;
+    n?.leave();
+    if (token) { n?.forget(token); dropRecord(token); }
+    detach();
+  }
+  function detach() { // the same, but the place in the room is still ours (or another tab's)
+    np?.letGo();
+    np = null;
     clock.stop();
-    if (S) forget();
     document.title = title;
     S = null;
   }
-  // Leave the room, saying so to the friend when a match is on (1 s at most).
-  function leave(then = () => app.toMenu()) {
-    if (!S) { then(); return; }
-    if (S.leaving) return;
-    S.then = then;
-    // The server ends the match at once, for the friend. One that doesn't know the
-    // message reads the leaving presses instead (while paused there are none: 30 s).
-    if (np?.status === 'playing' || np?.status === 'paused') np.send({ t: 'leave' });
-    if (np?.status === 'playing' && np.state) { sender.leave(); S.leaving = performance.now(); return; }
-    finishLeaving();
-  }
-  function finishLeaving() { const then = S.then || (() => app.toMenu()); close(); then(); }
+  function leave(then = () => app.toMenu()) { close(); then(); }
   function fail(why) {
     const o = { why, code: S.code || S.joining || '', was: S.code ? 'in' : S.asked };
-    if (why === 'unknown' && S.back) { // the seat is no longer good there: come in as anyone would
-      const code = S.joining;
-      dropSeat(code, S.seat);
-      close(); join(code); return;
-    }
-    // A reload while the server can't be reached keeps the seat, to try again.
-    if (S.asked === 'resume' && !S.code && why === 'unreachable') {
-      const keep = [read(session, 'netplay'), read(session, RECORD), read(local, SEATS)];
-      close();
-      write(session, 'netplay', keep[0]); write(session, RECORD, keep[1]); write(local, SEATS, keep[2]);
-      o.was = 'resume';
-    } else close();
+    // A reload while the server can't be reached keeps the place, to try again.
+    if (why === 'elsewhere') { detach(); forget(); } else if (o.was === 'resume' && why === 'unreachable') detach(); else close();
     app.go(app.screens.onlineProblem(o));
   }
 
   // ── every fixed step (main.js), and the hidden page's timer ──
   function update() {
-    if (!S) return;
-    if (S.leaving && (performance.now() - S.leaving > 1500 || !np || np.status !== 'playing')) { finishLeaving(); return; }
-    if (!np) return;
+    if (!S || !np) return;
     tick(false);
     if (S && np) route();
     // In a room with no match yet (just joined, or back after a reload).
@@ -12003,29 +12018,21 @@ function createOnline(app) {
     const w = S.want;
     const ok = sender.tick(np, { buttons, pick: w && { ...w, seen: !!save.data.horrorSeen[w.god] }, loaded: S.loaded, away });
     if (!away && (ok || S.mute || np.status === 'paused')) input.endFrame();
-    // Slow: 8 of the last 90 frames held for the friend's presses, or a slow answer. Not
-    // while the fight opens (loading makes both sides wait), and not for a moment only.
+    // Slow (netplay's word for it) for half a second. Not while the fight opens (loading
+    // makes both sides wait), and not just after one of them came back.
     const fighting = np.state?.phase === 'fight' && np.state.sim.frame > 60 && performance.now() > S.steadyAt;
-    if (fighting) { S.slow.push(np.held.waiting > S.heldBefore ? 1 : 0); if (S.slow.length > 90) S.slow.shift(); }
-    S.heldBefore = np.held.waiting;
-    S.slowFor = fighting && (np.ping > 250 || S.slow.reduce((a, b) => a + b, 0) >= 8) ? S.slowFor + 1 : 0;
+    S.slowFor = fighting && np.quality === 'slow' ? S.slowFor + 1 : 0;
     take();
   }
 
   // ── what happened ──
-  // Big ones wait until both sides' presses are in for their frame, and are then
-  // checked: a replay may have taken them back.
+  // Big ones wait until both sides' presses are in for their frame: no replay takes them back.
   const BIG = new Set(['announce', 'madden', 'ko', 'horror', 'match']);
   const isBig = (e) => BIG.has(e.t) || (e.t === 'sound' && (e.name === 'ko-melt' || /^(madness|horror)-hit$/.test(e.name)));
   const limit = () => Math.min(np.confirmed(), np.rollbackFrom, np.frame); // frames before this are certain
-  function truth(f) { // the frame played once more from the certain state before it
-    const from = np.snaps.get(f);
-    if (!from) return null;
-    return rules.step(structuredClone(from), np.inputsFor(f), f) || [];
-  }
   function take(endFrame) {
     for (const e of np.takeEvents()) {
-      if (isBig(e)) { S.held.push(e); continue; }
+      if (isBig(e)) continue;
       // The same hit again, a little earlier or later, because a replay moved it: heard once.
       const key = `${e.t}:${e.name || e.kind || ''}:${e.side ?? ''}`;
       const replayed = e.f < np.frame - 1;
@@ -12034,16 +12041,8 @@ function createOnline(app) {
       if (S.recent.length > 60) S.recent.shift();
       S.now.push(e);
     }
-    const lim = endFrame === undefined ? limit() : Math.min(limit(), endFrame);
-    const later = [], seen = new Map();
-    for (const e of S.held) {
-      if (e.f >= lim) { later.push(e); continue; }
-      if (!seen.has(e.f)) seen.set(e.f, truth(e.f));
-      const real = seen.get(e.f);
-      if (real && !real.some((x) => JSON.stringify(x) === JSON.stringify(e))) continue;
-      S.now.push({ ...e, with: real || [e] });
-    }
-    S.held = endFrame === undefined ? later : [];
+    const sure = np.takeConfirmed().filter((e) => endFrame === undefined || e.f < endFrame);
+    for (const e of sure) if (isBig(e)) S.now.push({ ...e, with: sure.filter((x) => x.f === e.f) });
     if (S.now.length > 400) S.now.splice(0, S.now.length - 400); // (nobody is drawing)
   }
   function sureState() {
@@ -12065,7 +12064,7 @@ function createOnline(app) {
   }
   // The certain state decides (a wrong guess never opens a screen).
   function route() {
-    if (S.ended || S.leaving || !np.state) return;
+    if (S.ended || !np.state) return;
     const m = readMatch(sureState(), np.you);
     if (m.phase === 'pick' && S.screen !== 'pick') {
       // A rematch both locked at once goes straight on, without a glimpse of picking.
@@ -12080,17 +12079,17 @@ function createOnline(app) {
   // The match is over: end.winner is the server's, always.
   function finish(end) {
     const m = np.state && readMatch(np.state, np.you);
-    const rec = read(session, RECORD) || S.rec || {};
+    const rec = recordOf(S.token) || S.rec || {};
     const you = S.you, w = end.winner;
-    S.again = ''; S.friendAgain = false;
+    S.again = false;
     const begun = m ? !!m.sim : rec.seed ? !!rec.gods : true; // a leave before the fight isn't a win
-    const left = m?.left === 'friend' || (end.why === 'forfeit' && w === you);
+    const left = end.why === 'forfeit' && w === you;
     if (!rec.ended || rec.ended.seed !== (np.seed ?? rec.seed ?? null)) {
       if (begun) { if (w === you) S.score[0]++; else if (w === 1 - you) S.score[1]++; }
     }
-    const note = end.why === 'forfeit' ? (w === you ? 'Your friend left' : w === null ? 'The match was interrupted' : 'You were away too long')
+    const note = end.why === 'forfeit' ? (left ? 'Your friend left' : w === null ? 'The match was interrupted' : 'You were away too long')
       : { timeout: 'The match ran too long', desync: 'Your games stopped matching, so the match was ended', interrupted: 'The match was interrupted' }[end.why]
-      || (left ? 'Your friend left' : m?.left === 'both' ? 'You both left' : '');
+      || '';
     S.ended = {
       winner: w, why: end.why, note, friendLeft: left, begun,
       gods: m?.fighters?.map((f) => f.god) || rec.gods || (m ? [0, 1].map((i) => (i === you ? m.you.god : m.friend.god)) : rec.picks) || ['cthulhu', 'shoggoth'],
@@ -12101,7 +12100,6 @@ function createOnline(app) {
     const seed = np.seed ?? rec.seed ?? null;
     if (rec.ended?.shown && rec.ended.seed === seed) S.ended = rec.ended.shown;
     record({ ended: { seed, shown: S.ended } });
-    watch();
     // The fight's own screen plays on to the winner's pose, then asks for the results.
     if (S.screen === 'fight') {
       if (m?.sim?.match.over) S.play = { state: structuredClone(np.state), frame: np.frame };
@@ -12111,13 +12109,11 @@ function createOnline(app) {
 
   // ── after a match ──
   function rematch(change) {
-    if (!S?.ended || S.again === 'asked' || S.again === 'connecting') return; // (the next match may just have begun)
+    if (!S?.ended || S.again) return; // (the next match may just have begun)
     S.auto = !change;
     if (S.want) S.want.locked = false;
-    S.againAt = performance.now();
-    if (np.ws?.readyState === 1) { S.again = 'asked'; np.rematch(); return; }
-    S.again = 'connecting'; // 'room' then asks for it
-    comeBack(0);
+    S.again = true; S.againAt = performance.now();
+    np.rematch(); // (with the connection lost for a moment, netplay asks once it's back)
   }
 
   // ── the hidden page ──
@@ -12189,6 +12185,8 @@ function createOnline(app) {
     return false;
   }
 
+  const connected = () => np?.ws?.readyState === 1;
+
   return {
     update, create, join, leave, resume, rematch, results, reload,
     invited, clearInvite, link,
@@ -12198,17 +12196,20 @@ function createOnline(app) {
     get you() { return S?.you ?? 0; },
     get score() { return S?.score || [0, 0]; },
     get lost() { return !!S?.lost; },
-    get leaving() { return !!S?.leaving; },
     // Seconds until the friend, who dropped, has lost; null while they're here.
     get goneFor() { return S?.goneUntil && !S.ended ? Math.max(0, Math.ceil((S.goneUntil - performance.now()) / 1000)) : null; },
     get ended() { return S?.ended || null; },
     // On the results with the next match begun: picking, or the fight, is about to open.
     get starting() { return !!S && S.screen === 'result' && !S.ended; },
-    get again() { return S?.again || ''; },
+    // 'asked', or 'connecting' while the connection is lost.
+    get again() { return !S?.again ? '' : connected() ? 'asked' : 'connecting'; },
     get againFor() { return S ? (performance.now() - S.againAt) / 1000 : 0; },
-    get friendAgain() { return !!S?.friendAgain; },
-    get closed() { return !!S?.closed; },
-    get friendHere() { return S?.friendHere ?? null; },
+    // After a match: the friend wants a rematch, isn't looking (another tab, or the page
+    // closed), or has left; and the room itself is gone.
+    get friendAgain() { return !!S?.ended && !!np?.peer.ready; },
+    get friendAway() { return !!S?.ended && np?.peer.here === false; },
+    get friendLeft() { return !!S?.ended && !!np?.peer.left; },
+    get closed() { return !!S?.ended && !!np?.peer.left && !connected(); },
     get arrived() { return !!S && performance.now() - S.arrivedAt < 3500 && S.arrivedAt > 1; },
     // Picking: the match's view of both, with this player's own choice as it is now.
     picking() {
@@ -12226,7 +12227,7 @@ function createOnline(app) {
     // The Leave panel and the bug form: the fight gets no presses, and what is held stays out until let go.
     mute(on) { if (S) S.mute = on; },
     get slow() { return !!S && S.slowFor >= SLOW_FOR; },
-    debug: () => (np ? { status: np.status, code: np.code, you: np.you, frame: np.frame, confirmed: np.confirmed(), ping: np.ping, quality: np.quality, held: { ...np.held }, screen: S?.screen, score: S?.score.slice(), ended: S?.ended, again: S?.again } : { status: S ? 'connecting' : 'idle', available }),
+    debug: () => (np ? { status: np.status, code: np.code, you: np.you, frame: np.frame, confirmed: np.confirmed(), ping: np.ping, quality: np.quality, held: { ...np.held }, screen: S?.screen, score: S?.score.slice(), ended: S?.ended, again: S?.again, peer: { ...np.peer } } : { status: S ? 'connecting' : 'idle', available }),
     debugMatch: () => (np?.state ? JSON.parse(JSON.stringify(np.state)) : null),
     drop: () => np?.ws?.close(), // tests: the connection, cut
   };
@@ -12289,7 +12290,7 @@ function tiles(ctx, code, y, { size = 104, cursor = -1, t = 0, shake = 0 } = {})
 function createOverlay(app, { fight = false } = {}) {
   const { ctx, nav, audio, online } = app;
   let menu = null, was = '';
-  const state = () => (online.leaving ? 'leaving' : online.lost ? 'lost' : online.goneFor !== null ? 'gone' : '');
+  const state = () => (online.lost ? 'lost' : online.goneFor !== null ? 'gone' : '');
   return {
     get kind() { return state(); },
     // True while it has the controls.
@@ -12302,8 +12303,7 @@ function createOverlay(app, { fight = false } = {}) {
     draw() {
       const k = state();
       if (!k) return;
-      shade(ctx, k === 'leaving' ? 0.5 : 0.62);
-      if (k === 'leaving') { text(ctx, 'Leaving…', 640, 370, { font: TITLE(56), color: PAL.yellow, align: 'center', stroke: PAL.abyss, lw: 8 }); return; }
+      shade(ctx, 0.62);
       clay(ctx, 270, 218, 740, 318, { fill: 'rgba(42,35,80,0.97)', glow: 'rgba(224,192,64,0.35)', r: 24 });
       text(ctx, k === 'lost' ? 'Reconnecting…' : 'Waiting for your friend to come back…', 640, k === 'lost' ? 298 : 284, { font: TITLE(k === 'lost' ? 56 : 42), color: PAL.yellow, align: 'center', maxW: 700 });
       if (k === 'lost') text(ctx, 'Your connection dropped. The room keeps your place for 30 seconds.', 640, 354, { font: FONT(22, 500), align: 'center', maxW: 700 });
@@ -12502,6 +12502,7 @@ function problemScreen(app, o) {
     over: ['That match is over', 'Ask your friend for a new room, or make one and send them the link.', [make, enter, back]],
     busy: ['Too many new rooms', 'A lot of rooms were just made from here. Try again in a minute.', [again, back]],
     update: ['A new version is out', 'Your copy of the game is out of date: reload to play online.', [{ label: 'Reload', pick: () => app.go(updateScreen(app, o)) }, back]],
+    elsewhere: ['You\'re playing in another tab', 'This room is open in another tab: go on there.', [back]],
     lost: ['Lost the connection', 'The room kept your place for 30 seconds.', [make, back]],
   };
   const [title, subtitle, items] = P[o.why] || P.unreachable;
@@ -12601,23 +12602,23 @@ function onlineResultsScreen(app, o) {
   const live = (items) => {
     if (online.starting) return null;
     const [a, b] = online.score;
-    // Gone: the server says so, or (one that doesn't say) this is why the match ended.
-    const again = online.again, here = online.friendHere, asked = again === 'asked' || again === 'connecting';
-    const late = asked && online.againFor > (here ? 60 : 20);
-    const gone = online.closed || here === false || (here === null && o.friendLeft) || late;
+    // Away: in another tab, or gone without a word. A rematch waits for them, for a while.
+    const again = online.again, away = online.friendAway, left = online.friendLeft;
+    const late = again && online.againFor > (away ? 20 : 60);
+    const gone = online.closed || left || late;
     const [first, second, last] = items;
     let status = '';
     first.hold = gone;
     if (gone) {
       first.label = 'Make a new room'; first.disabled = false; first.pick = () => online.create();
       second.hidden = second.disabled = true;
-      status = online.closed ? 'The room has closed.' : here === false || o.friendLeft ? (o.friendLeft ? '' : 'Your friend left.') : 'They may have gone.';
+      status = online.closed ? 'The room has closed.' : left ? (o.friendLeft ? '' : 'Your friend left.') : 'They may have gone.';
     } else {
       first.label = 'Rematch'; first.pick = rematch; second.hidden = false;
-      first.disabled = second.disabled = asked;
-      if (asked) status = again === 'connecting' ? 'Reconnecting…' : 'Waiting for your friend…';
-      else if (again === 'unreachable') status = 'Can\'t reach the room. Try again.';
+      first.disabled = second.disabled = !!again;
+      if (again) status = again === 'connecting' ? 'Reconnecting…' : 'Waiting for your friend…';
       else if (online.friendAgain) { status = 'Your friend wants a rematch!'; if (!heard) { heard = true; audio.play('unlock'); } }
+      else if (away) status = 'Your friend isn\'t here right now.';
       else if (o.friendLeft) status = 'Your friend is back.';
     }
     last.disabled = false;
@@ -12638,7 +12639,7 @@ function onlineResultsScreen(app, o) {
   });
   return {
     ...inner, name: 'online-results', online: true,
-    sub: () => ({ ...o, again: online.again, friendAgain: online.friendAgain, closed: online.closed, friendHere: online.friendHere, starting: online.starting, score: online.score.slice() }),
+    sub: () => ({ ...o, again: online.again, friendAgain: online.friendAgain, closed: online.closed, friendAway: online.friendAway, left: online.friendLeft, starting: online.starting, score: online.score.slice() }),
   };
 }
 });
@@ -12841,6 +12842,7 @@ function onlineBattle(app) {
       if (panel) panelUpdate();
 
       const sure = online.sure();
+      if (!sure) return; // (just left)
       if (tipT >= 0 && sure.round.phase === 'fight') { if (++tipT >= TIP_FRAMES * 3) { tipT = -1; save.set('tips', true); } }
       if (tipT > 0 && sure.round.n > 1) { tipT = -1; save.set('tips', true); }
       if (bigPlate && sure.f[you].mad) surelyMad = true;
