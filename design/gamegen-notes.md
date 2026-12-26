@@ -263,3 +263,6 @@ Status here: items 1 and 4 are in place and tested; 2–6 are for the online ste
     all of them is the fix. Worth stating in online.md, with "play a whole session attacking non-stop" as a test.
 71. **`--change` should `git fetch` first.** This change was built on a copy 8 commits behind GitHub (another session's
     `--fix`), found only when publishing. change.md could check for new commits before starting.
+
+**Filed 2026-12-26 in zeveck/gamegen:** #90 (note 65, and the `null` part of 68), #91 (notes 49, 50, 62), #92 (the rest
+of 51-71 as a checklist). Notes 1-48, the fighting-game guide among them, haven't been filed.
