@@ -272,3 +272,6 @@ in place of section A's five sub-guides), #94 (sounds), #95 (freeze, step, canva
 (parallel helpers), #98 (small gaps), and a comment on #92 (8-bit inputs). The rest are already done in gamegen, only
 about this game, or not worth their reading cost. Note 25's figure is corrected in #93: at 200 matches a result is good
 to about 7 points either way, not 3.5.
+
+**2026-12-26, after a fresh agent's review:** #90-#98 rewritten (errors fixed, less prescribed), #92 split: #99 (places in
+a room), #100 (more than eight bits of input). Agreed order: 90, 92, 91, 99, 100, 97, 93, 95, 94, 98, 96.
