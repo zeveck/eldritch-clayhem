@@ -266,3 +266,9 @@ Status here: items 1 and 4 are in place and tested; 2–6 are for the online ste
 
 **Filed 2026-12-26 in zeveck/gamegen:** #90 (note 65, and the `null` part of 68), #91 (notes 49, 50, 62), #92 (the rest
 of 51-71 as a checklist). Notes 1-48, the fighting-game guide among them, haven't been filed.
+
+**Filed 2026-12-26 after two independent reviews of notes A, C and 1-48:** #93 (a short fighting-game guide, one file,
+in place of section A's five sub-guides), #94 (sounds), #95 (freeze, step, canvas text), #96 (lighter pictures), #97
+(parallel helpers), #98 (small gaps), and a comment on #92 (8-bit inputs). The rest are already done in gamegen, only
+about this game, or not worth their reading cost. Note 25's figure is corrected in #93: at 200 matches a result is good
+to about 7 points either way, not 3.5.
