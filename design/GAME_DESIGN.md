@@ -75,11 +75,11 @@ The game shows **4 attack buttons** plus three shortcuts. "Forward" and "back" a
 1. Each device writes a **screen-space** bitmask per frame: up, down, left, right, L, M, H, E, Throw, Madness, Snap Out, Dash.
 2. **Madness rotation is applied to the screen-space directions first** (rotate the up/down/left/right vector by the angle). The AI's bitmask goes through the same step.
 3. **Then** forward/back is resolved from facing, and motion inputs are read from the rotated, facing-resolved history. So a maddened player's ↓↘→ is rotated too.
-4. **Chords** (L+M = Throw, H+E = Madness, ↓↘→ + H+E = Horror) count only when both buttons go down **within 2 frames** of each other.
+4. **Chords** (L+M = Throw, H+E = Madness, ↓↘→ + H+E = Horror) count only when both buttons go down **within 2 real frames** of each other. The freeze on a hit doesn't stop that count (it does stop the buffer's, rule 8), so two presses one after the other around a hit are never a chord.
 5. **Chain cancels win over chords.** During a normal's active or recovery frames, a newly pressed button is read as a chain cancel first; the earlier-held button doesn't pair with it. So L→M in a chain never throws, and H→E never fires Madness by accident.
-6. **A late chord converts.** If the second button of a chord comes within 2 frames, while the first button's normal is still in startup, the normal becomes the chord's move (Throw, Madness or Horror).
+6. **A late chord converts.** If the second button of a chord comes within 2 real frames, while the first button's normal is still in startup, the normal becomes the chord's move (Throw, Madness or Horror).
 7. **Chord fallback:** H+E with under 50 Dread is read as an Eldritch normal. ↓↘→ + H+E with 50–99 Dread is a Madness.
-8. Buttons buffer 6 frames; negative edge off.
+8. Buttons buffer 6 frames, and the freeze on a hit doesn't use them up, so a press made during it still carries through; negative edge off.
 9. Unit tests cover rotation × facing (4 angles × 2 facings × 8 directions), chord vs chain timing, late-chord conversion and chord fallback.
 
 ## The cast
@@ -213,7 +213,7 @@ The AI plays like a person: it writes the same input bitmask a device would. It 
   - **Safe pokes** (safe 0/0/0/10/25/40/70/80%): a close-range poke is swapped for one that is safe on block (≥ −4).
   - **Wake-up guard and juggles:** a knocked-down CPU rolls its block % to hold down-back through getup and 12 frames after; combo depth ≥ 5 juggles a launched foe with its anti-air special or 5H.
 - **Meter policy:** Madness is spent at 50 by levels 2–6 (levels 5–6 stop once the meter passes 60, saving for the Horror); levels 7–8 bank it all. The Horror ends a string only while the string has dealt ≤ 240 (string + 350 ≤ 600: no combo over 600), is thrown in neutral only when lethal, and is otherwise kept for a punish.
-- **Inputs:** hitstop freezes the input buffer's ages, so a CPU never presses H and then E (or E then H) within 16 frames of each other unless it means the Madness chord: before the balance pass this read as the H+E chord and fired about two accidental Madness attacks a match.
+- **Inputs:** a CPU never presses H and then E (or E then H) within the 2-frame chord window of each other unless it means the Madness chord. (It kept them 16 frames apart until 2026-12-27, when the window stopped stretching during a hit's freeze: issue #8.)
 - **Projectiles:** one block roll (and one jump roll, levels 4+) per incoming projectile; it is jumped only when it is the last of a stream (a jump over the first of Yog-Sothoth's three orbs lands in the next). Cthulhu (grappler) dashes in between projectiles from level 3 and goes for Tidal Grasp more often at grab range.
 - Each god's AI has its own game plan: Cthulhu walks in to grab, Shub-Niggurath zones with minions, Shoggoth rushes, Mi-Go stays airborne, Elder Thing turtles and pokes, Nyarlathotep teleports, the King keeps max range, Yog-Sothoth keeps away, Dagon swim-dashes in.
 - **Story and Ladder ramp:** fight 1 = level 1, 2 = 2, … 5 = 5, rival = 6, boss = 7. The difficulty shifts it (Easy −2, Normal 0, Hard +1, Nightmare +2; clamped 1–8).

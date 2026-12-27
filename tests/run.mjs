@@ -127,7 +127,7 @@ test('3c. chord: L+M on one frame throws; L then M 1 frame later converts 5L to 
   const seen = run(s, [[B.L, 0, 1], [B.L | B.M, 0, 1], idle(30)]);
   eq(seen.join(','), '5L,throw', 'late chord conversion');
   s = ready(); place(s, -50, 50);
-  eq(run(s, [[B.L, 0, 1], [0, 0, 2], [B.M, 0, 1], idle(30)]).includes('throw'), false, '3 frames later: no chord');
+  eq(run(s, [[B.L, 0, 1], [0, 0, C.CHORD], [B.M, 0, 1], idle(30)]).includes('throw'), false, 'a frame past the window: no chord');
 });
 
 test('3d. chain beats chord: L→M in a chain never throws, H→E never fires Madness', () => {
@@ -151,6 +151,46 @@ test('3e. chord fallback: H+E under 50 Dread is Eldritch; ↓↘→+H+E at 50–
   eq(run(s, [[B.DOWN, 0, 2], [B.DOWN | B.RIGHT, 0, 2], [B.RIGHT | B.MAD, 0, 1], idle(80)])[0], 'horror', 'qcf+Madness with 100');
   s = ready({ dread: [10000, 0] }); place(s, -300, 300);
   eq(run(s, [[B.H, 0, 1], [B.H | B.E, 0, 1], idle(80)]).join(','), '5H,madness', 'late H+E with 100, no motion: Madness');
+});
+
+// Issue #8: whether two buttons count as pressed together goes by real frames, hit freeze or not.
+// A script for either side: [bits, frames], the other side idle.
+const runSide = (s, side, script) => run(s, script.map(([b, n]) => (side ? [0, b, n] : [b, 0, n])), side);
+const facing = (side, gap, opts = {}) => { const s = ready({ ...opts, dread: side ? [0, opts.d || 0] : [opts.d || 0, 0] }); place(s, -gap, gap); return s; };
+test('3h. two presses one after the other around a hit are never a chord: Heavy then Eldritch keeps its Dread, both sides', () => {
+  let chained = 0;
+  for (const god of ['shoggoth', 'cthulhu', 'king']) for (const side of [0, 1]) for (const first of [B.L, B.M, B.H]) for (const [a, b] of [[B.H, B.E], [B.E, B.H]])
+    for (const wait of [0, 2, 4]) for (const gap of [C.CHORD + 1, 5, 8, 12, 15]) {
+      const s = facing(side, 60, { d: 6000, p1: god, p2: god }), what = `${god}, side ${side}, ${gap} frames apart, ${wait} into the freeze`;
+      runSide(s, side, [[first, 2]]); for (let i = 0; i < 30 && !s.f[side].hitstop; i++) step(s);
+      ok(s.f[side].hitstop > 0, `${what}: the first hit connects`);
+      const seen = runSide(s, side, [[0, wait], [a, 2], [0, gap - 2], [b, 3], [0, 60]]);
+      eq(seen.includes('madness'), false, what); ok(s.f[side].dread >= 6000, `${what}: Dread ${s.f[side].dread}`);
+      if (seen.length > 1) chained++;
+    }
+  ok(chained > 100, `presses made in the freeze still chain (${chained})`);
+});
+test('3i. a slightly uneven two-button press is a chord, in the open and in a hit\'s freeze, both sides', () => {
+  for (const side of [0, 1]) for (let gap = 0; gap <= C.CHORD + 1; gap++) for (const [a, b] of [[B.H, B.E], [B.E, B.H]]) {
+    const pair = gap ? [[a, gap], [a | b, 2], [0, 60]] : [[a | b, 2], [0, 60]], want = gap <= C.CHORD, what = `side ${side}, ${gap} frames apart`;
+    eq(runSide(facing(side, 300, { d: 6000 }), side, pair).includes('madness'), want, `${what}, in the open`);
+    const s = facing(side, 70, { d: 6000 });
+    runSide(s, side, [[B.L, 1]]); for (let i = 0; i < 20 && !s.f[side].hitstop; i++) step(s);
+    ok(s.f[side].hitstop > 0, 'the jab connects'); step(s);
+    eq(runSide(s, side, pair).includes('madness'), want, `${what}, in the freeze`);
+  }
+});
+test('3j. L and M pressed one after the other as a move ends: a jab or a kick, never a throw; together: a throw', () => {
+  for (const side of [0, 1]) for (const [a, b] of [[B.L, B.M], [B.M, B.L]]) for (let wait = 10; wait < 60; wait++) for (const gap of [C.CHORD + 1, 4, 5])
+    eq(runSide(facing(side, 300), side, [[B.H, 2], [0, wait], [a, 2], [0, gap - 2], [b, 2], [0, 40]]).includes('throw'), false, `side ${side}, wait ${wait}, ${gap} apart`);
+  for (const side of [0, 1]) eq(runSide(facing(side, 50), side, [[B.M, C.CHORD], [B.M | B.L, 2], [0, 30]]).includes('throw'), true, `side ${side}, together`);
+  // An uneven pair waiting in the buffer still comes out as one, whichever of its last frames the move ends on.
+  for (const side of [0, 1]) for (const [a, b] of [[B.H, B.E], [B.E, B.H]]) {
+    const out = (wait) => runSide(facing(side, 300, { d: 6000 }), side, [[B.M, 2], [0, wait], [a, C.CHORD], [a | b, 2], [0, 60]]);
+    let first = 0; while (!out(first).includes('madness') && first < 60) first++;
+    ok(first < 40, `side ${side}: it comes out of the buffer`);
+    for (let wait = first; wait < first + 12; wait++) eq(out(wait).includes('madness'), true, `side ${side}, wait ${wait}: still a chord`);
+  }
 });
 
 test('3g. motions: walk → then ↓↘→ is the projectile; →↓↘ and ↓↘→↓↘→ are the anti-air', () => {

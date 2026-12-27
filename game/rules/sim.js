@@ -445,6 +445,7 @@ function neutral(s, f, o, live) {
 function readAttack(s, f, ctx) {
   const set = setOf(f), inp = f.inp;
   const A = (n) => I.age(inp, n), ok = (n) => A(n) < C.BUFFER;
+  const both = (a, b) => ok(a) && ok(b) && I.together(I.downAt(inp, a), I.downAt(inp, b));
   const cur = ctx === 'cancel' ? moveOf(f) : null;
   const contact = cur ? f.mv.contact : 0;
   const canSpecial = ctx === 'ground' || (ctx === 'air' && set.specials.some((x) => x.air)) || (cur && cur.cancel.special && contact > 0);
@@ -454,7 +455,7 @@ function readAttack(s, f, ctx) {
   const stance = ctx === 'air' ? 'air' : I.isDown(d) ? 'crouch' : 'stand';
 
   // Madness / Horror: the Madness key, or H+E pressed within 2 frames.
-  const he = ok('H') && ok('E') && abs(A('H') - A('E')) <= C.CHORD;
+  const he = both('H', 'E');
   if (ctx !== 'air' && (ok('MAD') || he)) {
     const used = ok('MAD') ? ['MAD'] : ['H', 'E'];
     const pa = ok('MAD') ? A('MAD') : max(A('H'), A('E'));
@@ -469,7 +470,7 @@ function readAttack(s, f, ctx) {
     if (ok('MAD') && !he) I.consume(inp, 'MAD');
   }
   // Throw: the Throw key, or L+M within 2 frames (never from a chain).
-  const lm = ok('L') && ok('M') && abs(A('L') - A('M')) <= C.CHORD;
+  const lm = both('L', 'M');
   if (ctx === 'ground' && (ok('THROW') || lm) && set.moves.throw) {
     return { id: 'throw', used: ok('THROW') ? ['THROW'] : ['L', 'M'], back: I.isBack(d) };
   }
@@ -501,10 +502,10 @@ function readAttack(s, f, ctx) {
 function startMove(s, f, req) {
   const set = setOf(f);
   const m = set.moves[req.id];
-  const pa = req.btn ? I.age(f.inp, req.btn) : 0;
+  const pa = req.btn ? I.age(f.inp, req.btn) : 0, pd = req.btn ? I.downAt(f.inp, req.btn) : 0;
   for (const u of req.used) I.consume(f.inp, u);
   const wasAir = f.air;
-  f.mv = { id: req.id, t: 0, contact: 0, hits: 0, lastHit: -99, btn: req.btn || null, pa, back: !!req.back, grabbed: false, conv: false };
+  f.mv = { id: req.id, t: 0, contact: 0, hits: 0, lastHit: -99, btn: req.btn || null, pa, pd, back: !!req.back, grabbed: false, conv: false };
   setAct(f, 'move');
   f.at = 0;
   if (wasAir) f.airUsed = true;
@@ -577,7 +578,7 @@ function runMove(s, f, o, live) {
   if (live && ph === 'startup' && !f.mv.conv && f.mv.btn && !f.air) {
     const partner = { L: 'M', M: 'L', H: 'E', E: 'H' }[f.mv.btn];
     const pAge = I.age(f.inp, partner);
-    if (pAge < C.BUFFER && f.mv.pa + f.mv.t - pAge <= C.CHORD) {
+    if (pAge < C.BUFFER && I.together(I.downAt(f.inp, partner), f.mv.pd)) {
       let id = null;
       if (partner === 'M' || partner === 'L') id = set.moves.throw ? 'throw' : null;
       else {
@@ -1128,7 +1129,7 @@ function runThrown(s, D, A) {
   if (A.act !== 'throwing') { if (D.act === 'thrown') toNeutral(D); return; }
   if (!A.grab.breakable || D.at > C.THROW_BREAK) return;
   const inp = D.inp, ok = (n) => I.age(inp, n) <= D.at + C.CHORD;
-  const lm = ok('L') && ok('M') && abs(I.age(inp, 'L') - I.age(inp, 'M')) <= C.CHORD;
+  const lm = ok('L') && ok('M') && I.together(I.downAt(inp, 'L'), I.downAt(inp, 'M'));
   if (ok('THROW') || lm) {
     I.consume(inp, 'THROW'); I.consume(inp, 'L'); I.consume(inp, 'M');
     breakThrow(s, A, D);

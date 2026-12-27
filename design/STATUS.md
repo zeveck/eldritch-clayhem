@@ -13,6 +13,7 @@
    - #6: Madness should trouble the stronger CPUs, even the boss (https://github.com/zeveck/eldritch-clayhem/issues/6)
    - #4: The loser falls apart instead of melting (https://github.com/zeveck/eldritch-clayhem/issues/4). Not done yet: it needs the gods' claygen models (`.gamegen/clay/`, not in the repo), which weren't on the machine these fixes were made on.
 4. (2026-12-22, change) `Okay, gamegen should now have --online instructions. Let's use them to add online pvp fights as you sugested.`
+5. (2026-12-27, fix) #8: Hits can turn H then E into a Madness attack nobody meant (https://github.com/zeveck/eldritch-clayhem/issues/8)
 
 ## Settings
 
@@ -115,7 +116,7 @@ Plans page: yes (--no-confirm)
 - 2026-12-23: merged the Dec 20 fixes (#1 #2 #3 #5 #6 #7, 8 commits from GitHub) with online play; 85 tests + full harness pass. Safety copy: branch online-before-merge. Replaying in the browser before publishing (.gamegen/progress/online-merge.md).
 - Merge check passed 2026-12-23 (fixed: online prompts had lost their keys). Publishing: server https://eldritch-clayhem.royal-firefly-5112.workers.dev, workflow online.yml.
 - ONLINE PLAY LIVE 2026-12-23 (55963b4): full match + rematch played on the live site (24 ms ping, 60 fps), reload, full room, wrong code, returning players' update, phone link all fine. Later: "Counter!" over the first Snap Out plate; "Update ready" row crowds the menu's prompts; Firefox, Safari and two real computers untested. Next: decide what to file in zeveck/gamegen (gamegen-notes.md J onward).
-- OPEN BUG, filed as #8, not fixed: hitstop freezes the button ages, so two presses up to 15 frames apart around a hit count as the H+E (Madness) or L+M (Throw) chord; meant to be 2 frames. Fix: compare real press frames in game/rules/sim.js readAttack and the late chord. Needs tests, the full AI harness, rules-id, bundle, and a server deploy when published.
+- Filed as #8 (fixed 2026-12-27, request 5): hitstop froze the button ages, so two presses up to 15 frames apart around a hit count as the H+E (Madness) or L+M (Throw) chord; meant to be 2 frames. Fix: compare real press frames in game/rules/sim.js readAttack and the late chord. Needs tests, the full AI harness, rules-id, bundle, and a server deploy when published.
 
 ## Change: gamegen 2026.12.26.4's online code (2026-12-26)
 
@@ -127,3 +128,4 @@ Plans page: yes (--no-confirm)
 - Not tested: Firefox, Safari, two real computers. When both pages freeze for over ten seconds at once, the match is lost ("interrupted"); it was so before too.
 
 - 2026-12-27: "Report a bug" files straight into the repo (no GitHub account needed); holding Create opens it (not in a running Training fight, where holding it still records the dummy); the form reads the controller itself.
+- [x] Fix #8 (2026-12-27): two buttons make a chord only when they're pressed within 2 real frames of each other, counted through a hit's freeze and the 6-frame buffer. (3 frames was tried, as the issue asks: a quick Light then Medium, meant as two hits, became a throw, so it stays 2.) 60 watched fights: 71 Madnesses and 9 throws nobody meant before, none after. The CPU's own guard against it shrank from 16 frames to the same 2, and the whole AI harness passes (with 16, the boss was beaten too rarely: 19% against a 20-40% target).

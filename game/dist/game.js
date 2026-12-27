@@ -81,7 +81,7 @@ const ATTACK_BITS = B.L | B.M | B.H | B.E | B.THROW | B.MAD;
 const BTN = ['L', 'M', 'H', 'E', 'THROW', 'MAD', 'SNAP', 'DASH'];
 const BUF_NONE = 99;            // "no press buffered"
 const BUFFER = 6;               // button buffer, frames
-const CHORD = 2;                // chord window, frames
+const CHORD = 2;                // two buttons count as pressed together up to this many real frames apart
 const MOTION_WINDOW = 12;       // lenient motion window, frames
 const HIST = 32;                // direction history length
 const DASH_WINDOW = 12;         // double-tap window, frames
@@ -2635,7 +2635,7 @@ function getSet(god) {
 
 // ── rules/inputs.js ──
 __defs.set("rules/inputs.js", (__exports) => {
-Object.defineProperties(__exports, { "rotateDirs": { get: () => rotateDirs, enumerable: true }, "toNumpad": { get: () => toNumpad, enumerable: true }, "newInput": { get: () => newInput, enumerable: true }, "feed": { get: () => feed, enumerable: true }, "motion": { get: () => motion, enumerable: true }, "isDown": { get: () => isDown, enumerable: true }, "isUp": { get: () => isUp, enumerable: true }, "isFwd": { get: () => isFwd, enumerable: true }, "isBack": { get: () => isBack, enumerable: true }, "dirNow": { get: () => dirNow, enumerable: true }, "held": { get: () => held, enumerable: true }, "age": { get: () => age, enumerable: true }, "buffered": { get: () => buffered, enumerable: true }, "consume": { get: () => consume, enumerable: true }, "MOTIONS": { get: () => MOTIONS, enumerable: true }, "MOTION_ORDER": { get: () => MOTION_ORDER, enumerable: true } });
+Object.defineProperties(__exports, { "rotateDirs": { get: () => rotateDirs, enumerable: true }, "toNumpad": { get: () => toNumpad, enumerable: true }, "newInput": { get: () => newInput, enumerable: true }, "feed": { get: () => feed, enumerable: true }, "motion": { get: () => motion, enumerable: true }, "isDown": { get: () => isDown, enumerable: true }, "isUp": { get: () => isUp, enumerable: true }, "isFwd": { get: () => isFwd, enumerable: true }, "isBack": { get: () => isBack, enumerable: true }, "dirNow": { get: () => dirNow, enumerable: true }, "held": { get: () => held, enumerable: true }, "age": { get: () => age, enumerable: true }, "buffered": { get: () => buffered, enumerable: true }, "downAt": { get: () => downAt, enumerable: true }, "together": { get: () => together, enumerable: true }, "consume": { get: () => consume, enumerable: true }, "MOTIONS": { get: () => MOTIONS, enumerable: true }, "MOTION_ORDER": { get: () => MOTION_ORDER, enumerable: true } });
 // rules/inputs.js: the sim side of input (design "Input rules (sim side)").
 // A device writes a screen-space bitmask per frame. Here it is:
 //   1. rotated by the fighter's Madness angle (directions only, never buttons),
@@ -2645,7 +2645,7 @@ Object.defineProperties(__exports, { "rotateDirs": { get: () => rotateDirs, enum
 // Motions (↓↘→, ↓↙←, →↓↘) are read from the rotated, facing-resolved history
 // with a 12-frame lenient window. Pure functions over plain JSON.
 
-const { B, BTN, BUF_NONE, HIST, MOTION_WINDOW, DASH_WINDOW } = __req("rules/consts.js");
+const { B, BTN, BUF_NONE, CHORD, HIST, MOTION_WINDOW, DASH_WINDOW } = __req("rules/consts.js");
 
 // Rotate screen-space directions clockwise by angle (0/90/180/270):
 // at 90, pressing Up acts as Right, Right as Down, Down as Left, Left as Up.
@@ -2679,6 +2679,8 @@ function newInput() {
     prev: 0,                       // last frame's rotated bits
     hist: new Array(HIST).fill(5), // numpad directions, newest last
     buf: new Array(BTN.length).fill(BUF_NONE),
+    clock: 0,                      // frames fed so far, hitstop included
+    down: new Array(BTN.length).fill(0), // the clock when each button last went down
     tapF: BUF_NONE, tapB: BUF_NONE, // ages since a clean forward / back tap
     dashReq: 0,                    // 1 dash, -1 backdash requested this frame
   };
@@ -2686,16 +2688,18 @@ function newInput() {
 
 // Feed one frame of device bits. `rot` = Madness angle; `facing` = ±1.
 // `frozen` (hitstop): history still records, buffer ages do not advance,
-// so a chain pressed during hitstop still comes out.
+// so a chain pressed during hitstop still comes out. The clock never stops:
+// whether two buttons went down together goes by real frames (issue #8).
 function feed(inp, deviceBits, rot, facing, frozen) {
   const bits = rotateDirs(deviceBits, rot);
   const dir = toNumpad(bits, facing);
   const prevDir = inp.hist[HIST - 1];
+  inp.clock++;
   inp.hist.shift();
   inp.hist.push(dir);
   for (let i = 0; i < BTN.length; i++) {
     const bit = B[BTN[i]];
-    if ((bits & bit) && !(inp.prev & bit)) inp.buf[i] = 0;
+    if ((bits & bit) && !(inp.prev & bit)) { inp.buf[i] = 0; inp.down[i] = inp.clock; }
     else if (!frozen && inp.buf[i] < BUF_NONE) inp.buf[i]++;
   }
   // Dash: a clean double tap of forward (or back) from neutral, or Dash + direction.
@@ -2722,6 +2726,9 @@ const dirNow = (inp) => inp.hist[HIST - 1];
 const held = (inp, name) => !!(inp.prev & B[name]);
 const age = (inp, name) => inp.buf[BTN.indexOf(name)];
 const buffered = (inp, name, within) => inp.buf[BTN.indexOf(name)] < within;
+// When a button last went down (real frames), and whether two presses count as a chord.
+const downAt = (inp, name) => inp.down[BTN.indexOf(name)];
+const together = (a, b) => Math.abs(a - b) <= CHORD;
 const consume = (inp, name) => { inp.buf[BTN.indexOf(name)] = BUF_NONE; };
 
 // Motions, oldest step first. Each step is the set of numpad directions it accepts.
@@ -3078,14 +3085,14 @@ function dev(ai, me, st) {
     ai.comp = adjusted && !ai.slipping ? 1 : 0;
     if (ai.comp) bits = rotateDirs(bits, 360 - me.ma);
   } else ai.comp = 0;
-  // Never chord by accident: hitstop freezes the input buffer's ages, so an H and an E pressed
-  // up to ~16 frames apart can still read as the H+E Madness chord. Drop the second one.
+  // Never chord by accident: an H and an E within the chord window (C.CHORD) of each other are
+  // the H+E Madness chord. Unless it's meant, drop the second one.
   const prev = ai.last || 0;
   ai.fc = (ai.fc || 0) + 1;
   if (!st.panic) {
     const newH = (bits & B.H) && !(prev & B.H), newE = (bits & B.E) && !(prev & B.E);
-    if (newE && !newH && ai.fc - (ai.hAt || -99) <= 16) bits &= ~B.E;
-    else if (newH && !newE && ai.fc - (ai.eAt || -99) <= 16) bits &= ~B.H;
+    if (newE && !newH && ai.fc - (ai.hAt || -99) <= C.CHORD) bits &= ~B.E;
+    else if (newH && !newE && ai.fc - (ai.eAt || -99) <= C.CHORD) bits &= ~B.H;
   }
   if ((bits & B.H) && !(prev & B.H)) ai.hAt = ai.fc;
   if ((bits & B.E) && !(prev & B.E)) ai.eAt = ai.fc;
@@ -4036,6 +4043,7 @@ function neutral(s, f, o, live) {
 function readAttack(s, f, ctx) {
   const set = setOf(f), inp = f.inp;
   const A = (n) => I.age(inp, n), ok = (n) => A(n) < C.BUFFER;
+  const both = (a, b) => ok(a) && ok(b) && I.together(I.downAt(inp, a), I.downAt(inp, b));
   const cur = ctx === 'cancel' ? moveOf(f) : null;
   const contact = cur ? f.mv.contact : 0;
   const canSpecial = ctx === 'ground' || (ctx === 'air' && set.specials.some((x) => x.air)) || (cur && cur.cancel.special && contact > 0);
@@ -4045,7 +4053,7 @@ function readAttack(s, f, ctx) {
   const stance = ctx === 'air' ? 'air' : I.isDown(d) ? 'crouch' : 'stand';
 
   // Madness / Horror: the Madness key, or H+E pressed within 2 frames.
-  const he = ok('H') && ok('E') && abs(A('H') - A('E')) <= C.CHORD;
+  const he = both('H', 'E');
   if (ctx !== 'air' && (ok('MAD') || he)) {
     const used = ok('MAD') ? ['MAD'] : ['H', 'E'];
     const pa = ok('MAD') ? A('MAD') : max(A('H'), A('E'));
@@ -4060,7 +4068,7 @@ function readAttack(s, f, ctx) {
     if (ok('MAD') && !he) I.consume(inp, 'MAD');
   }
   // Throw: the Throw key, or L+M within 2 frames (never from a chain).
-  const lm = ok('L') && ok('M') && abs(A('L') - A('M')) <= C.CHORD;
+  const lm = both('L', 'M');
   if (ctx === 'ground' && (ok('THROW') || lm) && set.moves.throw) {
     return { id: 'throw', used: ok('THROW') ? ['THROW'] : ['L', 'M'], back: I.isBack(d) };
   }
@@ -4092,10 +4100,10 @@ function readAttack(s, f, ctx) {
 function startMove(s, f, req) {
   const set = setOf(f);
   const m = set.moves[req.id];
-  const pa = req.btn ? I.age(f.inp, req.btn) : 0;
+  const pa = req.btn ? I.age(f.inp, req.btn) : 0, pd = req.btn ? I.downAt(f.inp, req.btn) : 0;
   for (const u of req.used) I.consume(f.inp, u);
   const wasAir = f.air;
-  f.mv = { id: req.id, t: 0, contact: 0, hits: 0, lastHit: -99, btn: req.btn || null, pa, back: !!req.back, grabbed: false, conv: false };
+  f.mv = { id: req.id, t: 0, contact: 0, hits: 0, lastHit: -99, btn: req.btn || null, pa, pd, back: !!req.back, grabbed: false, conv: false };
   setAct(f, 'move');
   f.at = 0;
   if (wasAir) f.airUsed = true;
@@ -4168,7 +4176,7 @@ function runMove(s, f, o, live) {
   if (live && ph === 'startup' && !f.mv.conv && f.mv.btn && !f.air) {
     const partner = { L: 'M', M: 'L', H: 'E', E: 'H' }[f.mv.btn];
     const pAge = I.age(f.inp, partner);
-    if (pAge < C.BUFFER && f.mv.pa + f.mv.t - pAge <= C.CHORD) {
+    if (pAge < C.BUFFER && I.together(I.downAt(f.inp, partner), f.mv.pd)) {
       let id = null;
       if (partner === 'M' || partner === 'L') id = set.moves.throw ? 'throw' : null;
       else {
@@ -4719,7 +4727,7 @@ function runThrown(s, D, A) {
   if (A.act !== 'throwing') { if (D.act === 'thrown') toNeutral(D); return; }
   if (!A.grab.breakable || D.at > C.THROW_BREAK) return;
   const inp = D.inp, ok = (n) => I.age(inp, n) <= D.at + C.CHORD;
-  const lm = ok('L') && ok('M') && abs(I.age(inp, 'L') - I.age(inp, 'M')) <= C.CHORD;
+  const lm = ok('L') && ok('M') && I.together(I.downAt(inp, 'L'), I.downAt(inp, 'M'));
   if (ok('THROW') || lm) {
     I.consume(inp, 'THROW'); I.consume(inp, 'L'); I.consume(inp, 'M');
     breakThrow(s, A, D);
@@ -11476,7 +11484,7 @@ class Netplay {
 __defs.set("rules/version.js", (__exports) => {
 Object.defineProperties(__exports, { "RULES_ID": { get: () => RULES_ID, enumerable: true } });
 // rules/version.js: GENERATED by tools/rules-id.mjs from game/rules.js and game/rules/ (do not edit).
-const RULES_ID = 'd3f7e4a5ddee';
+const RULES_ID = 'a55e6cbfedc7';
 });
 
 // ── rules.js ──

@@ -7,7 +7,7 @@
 // Motions (↓↘→, ↓↙←, →↓↘) are read from the rotated, facing-resolved history
 // with a 12-frame lenient window. Pure functions over plain JSON.
 
-import { B, BTN, BUF_NONE, HIST, MOTION_WINDOW, DASH_WINDOW } from './consts.js';
+import { B, BTN, BUF_NONE, CHORD, HIST, MOTION_WINDOW, DASH_WINDOW } from './consts.js';
 
 // Rotate screen-space directions clockwise by angle (0/90/180/270):
 // at 90, pressing Up acts as Right, Right as Down, Down as Left, Left as Up.
@@ -41,6 +41,8 @@ export function newInput() {
     prev: 0,                       // last frame's rotated bits
     hist: new Array(HIST).fill(5), // numpad directions, newest last
     buf: new Array(BTN.length).fill(BUF_NONE),
+    clock: 0,                      // frames fed so far, hitstop included
+    down: new Array(BTN.length).fill(0), // the clock when each button last went down
     tapF: BUF_NONE, tapB: BUF_NONE, // ages since a clean forward / back tap
     dashReq: 0,                    // 1 dash, -1 backdash requested this frame
   };
@@ -48,16 +50,18 @@ export function newInput() {
 
 // Feed one frame of device bits. `rot` = Madness angle; `facing` = ±1.
 // `frozen` (hitstop): history still records, buffer ages do not advance,
-// so a chain pressed during hitstop still comes out.
+// so a chain pressed during hitstop still comes out. The clock never stops:
+// whether two buttons went down together goes by real frames (issue #8).
 export function feed(inp, deviceBits, rot, facing, frozen) {
   const bits = rotateDirs(deviceBits, rot);
   const dir = toNumpad(bits, facing);
   const prevDir = inp.hist[HIST - 1];
+  inp.clock++;
   inp.hist.shift();
   inp.hist.push(dir);
   for (let i = 0; i < BTN.length; i++) {
     const bit = B[BTN[i]];
-    if ((bits & bit) && !(inp.prev & bit)) inp.buf[i] = 0;
+    if ((bits & bit) && !(inp.prev & bit)) { inp.buf[i] = 0; inp.down[i] = inp.clock; }
     else if (!frozen && inp.buf[i] < BUF_NONE) inp.buf[i]++;
   }
   // Dash: a clean double tap of forward (or back) from neutral, or Dash + direction.
@@ -84,6 +88,9 @@ export const dirNow = (inp) => inp.hist[HIST - 1];
 export const held = (inp, name) => !!(inp.prev & B[name]);
 export const age = (inp, name) => inp.buf[BTN.indexOf(name)];
 export const buffered = (inp, name, within) => inp.buf[BTN.indexOf(name)] < within;
+// When a button last went down (real frames), and whether two presses count as a chord.
+export const downAt = (inp, name) => inp.down[BTN.indexOf(name)];
+export const together = (a, b) => Math.abs(a - b) <= CHORD;
 export const consume = (inp, name) => { inp.buf[BTN.indexOf(name)] = BUF_NONE; };
 
 // Motions, oldest step first. Each step is the set of numpad directions it accepts.

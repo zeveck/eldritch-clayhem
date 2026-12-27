@@ -286,14 +286,14 @@ function dev(ai, me, st) {
     ai.comp = adjusted && !ai.slipping ? 1 : 0;
     if (ai.comp) bits = rotateDirs(bits, 360 - me.ma);
   } else ai.comp = 0;
-  // Never chord by accident: hitstop freezes the input buffer's ages, so an H and an E pressed
-  // up to ~16 frames apart can still read as the H+E Madness chord. Drop the second one.
+  // Never chord by accident: an H and an E within the chord window (C.CHORD) of each other are
+  // the H+E Madness chord. Unless it's meant, drop the second one.
   const prev = ai.last || 0;
   ai.fc = (ai.fc || 0) + 1;
   if (!st.panic) {
     const newH = (bits & B.H) && !(prev & B.H), newE = (bits & B.E) && !(prev & B.E);
-    if (newE && !newH && ai.fc - (ai.hAt || -99) <= 16) bits &= ~B.E;
-    else if (newH && !newE && ai.fc - (ai.eAt || -99) <= 16) bits &= ~B.H;
+    if (newE && !newH && ai.fc - (ai.hAt || -99) <= C.CHORD) bits &= ~B.E;
+    else if (newH && !newE && ai.fc - (ai.eAt || -99) <= C.CHORD) bits &= ~B.H;
   }
   if ((bits & B.H) && !(prev & B.H)) ai.hAt = ai.fc;
   if ((bits & B.E) && !(prev & B.E)) ai.eAt = ai.fc;
