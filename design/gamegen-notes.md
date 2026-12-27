@@ -282,6 +282,8 @@ a room), #100 (more than eight bits of input). Agreed order: 90, 92, 91, 99, 100
     process: both pages froze for seconds at a time, and the room lost the match ("interrupted") because nobody had
     spoken for ten seconds. One browser per player ran at full speed. online.md could say so.
 73. **Both players silent for over ten seconds loses the match:** the room is put to sleep with the match only in memory.
-    Rare with two computers. Keeping the log of presses in storage now and then would bring it back.
+    Not rare, as first written here: one player goes away, the other tabs out to message them. Filed as #103, fixed in
+    gamegen 2026.12.27.4 (the match is saved once both are away; two minutes for one to come back, then 30 seconds for
+    the other).
 74. **`np.peer.here` is false for a hidden tab as well as a closed one,** so "left" must come from `peer.left`. Easy to get
     wrong on the results: "Your friend left" for someone reading a message in another tab.
