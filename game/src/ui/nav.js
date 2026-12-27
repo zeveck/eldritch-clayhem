@@ -82,7 +82,7 @@ export function createNav({ input, canvas, padSource, clock = () => performance.
     if (mouse.down) clickQ = { x: mouse.x, y: mouse.y, from: mouse.pressAt };
     mouse.down = false;
   });
-  addEventListener('wheel', (e) => { wheelQ += Math.sign(e.deltaY); }, { passive: true });
+  addEventListener('wheel', (e) => { if (!formOpen()) wheelQ += Math.sign(e.deltaY); }, { passive: true });
 
   function readPads() {
     let pads = [];
@@ -167,8 +167,9 @@ export function createNav({ input, canvas, padSource, clock = () => performance.
           if (d && !pv[i]) {
             since.set(`${p.index}:${i}`, tick);
             any = true;
+            // "Report a bug" reads the standard controllers itself; on another, ○ / B closes it here.
+            if (formOpen()) { if (i === 1 && p.mapping !== 'standard') window.gameReport?.close?.(); return; }
             ev('any', { button: i });
-            if (formOpen()) { if (i === 1) window.gameReport?.close?.(); return; }
             if (i === 0) ev('confirm');
             if (i === 1) ev('back');
             if (i === 9) ev('start');

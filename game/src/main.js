@@ -157,6 +157,7 @@ app.online = createOnline(app);
 const loop = createLoop({
   update() {
     app.t++;
+    holdReports();
     nav.escapeOnly = !!top().online;
     nav.update();
     if (audio.ready && wantMusic !== audio.state().music) audio.music(wantMusic);
@@ -232,11 +233,17 @@ Promise.all([fontsReady, titleArtReady, document.fonts?.ready]).then(() => {
   document.getElementById('boot')?.remove();
 });
 
-// "Report a bug" (feedback.md)
+// "Report a bug" (feedback.md). Holding Create opens it too (vendor/report.js, while the form has `gamepad`),
+// except in a running Training fight, where holding it records the dummy (screens/battle.js).
+const form = document.getElementById('report');
+function holdReports() {
+  const s = top(), records = !!s?.training && !s.paused;
+  if (form && form.hasAttribute('gamepad') === records) form.toggleAttribute('gamepad', !records);
+}
 window.gameReport?.setup({
   game: 'Eldritch Clayhem', key: 'ecl', visibility: 'on',
   state: () => window.__game.state(),
-  pause: () => { const s = top(); if (!s?.online && s?.state && !s.paused) s.system?.('pause', 0); },
+  pause: () => { const s = top(); if (!s?.online && s?.state && !s.paused) s.system?.('pause', 0); holdReports(); },
   grab: () => new Promise((r) => scene.toBlob(r, 'image/png')),
   releaseAll: () => { nav.clearHeld(); input.endFrame(); },
 });

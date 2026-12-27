@@ -64,6 +64,8 @@ Every Horror works on every god:
 - **Maddened?** Snap Out costs a fair chunk of health but puts your controls right at once. It can never knock you out.
 - **Two players on one keyboard:** P1 uses WASD with R T F G, P2 the arrows with ; ' . / (or the numpad). Every key
   can be changed in Controls. **Mute:** M.
+- **Found a bug?** Pause and pick "Report a bug", or press Ctrl+Shift+F, or hold Create (View on Xbox, − on Nintendo) on a
+  controller for a second (in Training, holding it records the dummy instead).
 
 Story clears, unlocks, endings seen, settings and your controls are saved in the browser.
 

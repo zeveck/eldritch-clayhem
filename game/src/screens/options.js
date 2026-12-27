@@ -60,6 +60,7 @@ export function controlsScreen(app, o = {}) {
 
   function listenUpdate() {
     const L = listen;
+    if (window.gameReport?.isOpen?.()) { L.padDown = null; return; } // (its buttons are the report's)
     if (!L.armed) {
       if (!L.wait.some((k) => input.held().includes(k)) && !nav.anyPadHeld(0)) { L.armed = true; nav.update(); }
       return;
@@ -184,7 +185,7 @@ export function controlsScreen(app, o = {}) {
       });
       if (msgT) text(ctx, msg, 640, 594, { font: FONT(18, 600), color: PAL.yellow, align: 'center', maxW: 1100 });
       // notes
-      text(ctx, 'Ctrl+Shift+F: report a bug', 1250, 140, { font: FONT(15, 500), color: PAL.dim, align: 'right' });
+      text(ctx, isPad() ? `Hold ${padName(fam, 8)}: report a bug (in Training: record)` : 'Ctrl+Shift+F: report a bug', 1250, 140, { font: FONT(15, 500), color: PAL.dim, align: 'right' });
       if (isPad()) {
         const nonStd = nav.padIds().some((p) => !p.standard);
         para(ctx, nonStd ? 'Controllers work best in Chrome or Edge.' : `One set of buttons for every controller. Hold ${padName(fam, 1)} for a second to cancel.`, 990, 190, 260, { font: FONT(15, 500), color: PAL.dim, lh: 20 });
@@ -327,7 +328,7 @@ export function devicesScreen(app, o = {}) {
   const y0 = 200 + (rows.length - 1) * 90 + 10;
   const rowRect = (r) => (rows[r] === 'test' ? [140, y0, 1000, 104]
     : [rows[r] === 'go' || rows[r] === 'swap' ? 440 : 240, 200 + r * 90, rows[r] === 'go' || rows[r] === 'swap' ? 400 : 800, 70]);
-  let testing = false;
+  let testing = false, stopPad = null; // stopPad: the controller whose button 8 is down, to stop as it's let go
   const stopGlyphs = () => (nav.last.kind === 'pad' ? nav.glyph('reset') : { key: 'Escape' });
   return {
     name: 'devices',
@@ -336,7 +337,12 @@ export function devicesScreen(app, o = {}) {
     update() {
       t++;
       if (testing) {
-        if (nav.events.some((e) => e.code === 'Escape' || (e.pad !== undefined && e.a === 'any' && e.button === 8)) || nav.mouse.clicked) { testing = false; audio.play('menu-back'); }
+        if (window.gameReport?.isOpen?.()) { stopPad = null; return; } // (held for a second, it reports a bug instead)
+        const down = nav.events.find((e) => e.pad !== undefined && e.a === 'any' && e.button === 8);
+        if (down) stopPad = down.pad;
+        const let8 = stopPad !== null && !nav.padButtonHeld(stopPad, 8);
+        if (let8) stopPad = null;
+        if (let8 || nav.events.some((e) => e.code === 'Escape') || nav.mouse.clicked) { testing = false; audio.play('menu-back'); }
         return;
       }
       for (const e of nav.events) {
@@ -394,7 +400,7 @@ export function devicesScreen(app, o = {}) {
   function act(r) {
     if (r === 'swap') { const a = input.players[0].device; input.setDevice(0, input.players[1].device); input.setDevice(1, a); fix(0); audio.play('menu-confirm'); }
     else if (r === 'go') { audio.play('menu-confirm'); (o.done || o.back)?.(); }
-    else if (r === 'test') { testing = true; audio.play('menu-confirm'); }
+    else if (r === 'test') { testing = true; stopPad = null; audio.play('menu-confirm'); }
     else cycle(+r[1], 1);
   }
 }

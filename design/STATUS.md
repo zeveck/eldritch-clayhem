@@ -125,3 +125,5 @@ Plans page: yes (--no-confirm)
 - New for players: "Your friend isn't here right now." on the results (Rematch waits for them); a match waits for a maker whose tab is hidden; "You're playing in another tab".
 - Proof: 85 tests; `online-lobby.mjs` all pass; gamegen's bots, all checks, and two whole matches at 150-180 ms ping (1.1-1.4% of frames held); real browsers with real keys: match and rematch, reload, drop, duplicated tab, closed tab, leaving while picking, fighting and on the results, blocked storage, an old page told to update.
 - Not tested: Firefox, Safari, two real computers. When both pages freeze for over ten seconds at once, the match is lost ("interrupted"); it was so before too.
+
+- 2026-12-27: "Report a bug" files straight into the repo (no GitHub account needed); holding Create opens it (not in a running Training fight, where holding it still records the dummy); the form reads the controller itself.

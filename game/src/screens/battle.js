@@ -384,7 +384,7 @@ export function createBattle(app, o) {
     markForced() { forced = true; }, // the debug hook ended this fight
     start: (x) => { Object.assign(o, x || {}); start(); },
     onDisconnect,
-    leave() { audio.dropFx(); },
+    leave() { audio.dropFx(); window.gameReport?.resumed?.(); },
     // A controller unplugged while another screen was on top (Controls,
     // Settings from the pause menu; the VS screen before this one) is caught here.
     enter() { checkDevices(); },
@@ -443,8 +443,9 @@ export function createBattle(app, o) {
         if (down) { resetHold.t++; if (resetHold.t === 60) { if (tr.recPhase) stopRecord(); else startRecord(); } }
         else { if (resetHold.t < 60) { if (tr.recPhase) stopRecord(); else resetPositions(); } resetHold = null; }
       }
-      let in0 = humans.includes(0) ? input.bits(0) : 0;
-      let in1 = humans.includes(1) ? input.bits(1) : 0;
+      const typing = !!window.gameReport?.isOpen?.(); // a report opened as the match ended, which doesn't pause
+      let in0 = humans.includes(0) && !typing ? input.bits(0) : 0;
+      let in1 = humans.includes(1) && !typing ? input.bits(1) : 0;
       // any button skips the intro, once both atlases are in
       if (s.round.phase === 'intro' && s.round.n === 1 && (in0 | in1) & (B.L | B.M | B.H | B.E) && [o.p1, o.p2].every((g) => spritesFor(g)?.ready)) skipIntro(s);
       if (training) {

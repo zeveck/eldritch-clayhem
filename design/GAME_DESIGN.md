@@ -55,7 +55,7 @@ The game shows **4 attack buttons** plus three shortcuts. "Forward" and "back" a
 | Horror (100 Dread) | ↓↘→ + Madness (or ↓↘→ + Heavy+Eldritch) | same | same | same | same |
 | Pause (fixed) | Escape (P also) | Escape | Escape | Escape | Options / Menu |
 | Training reset (fixed) | Backspace | Backspace | Backspace | Backspace | Share / View |
-| Report a bug (not bindable) | Ctrl+Shift+F | | | | |
+| Report a bug (not bindable) | Ctrl+Shift+F | | | | hold Share / View (not in a running Training fight, where it records) |
 
 - **The 2×2 shape matches the pad:** U I / J K (and R T / F G) sit where □ △ / ✕ ○ sit in How to Play pictures. Throw is "both top buttons", Madness "both bottom buttons".
 - **Shared keyboard:** when P1 and P2 are both on the keyboard, P1 switches to the **Left half** preset, so the two players' hands don't overlap. Solo, P1 keeps U I J K.
