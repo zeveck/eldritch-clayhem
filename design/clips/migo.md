@@ -1,7 +1,7 @@
 # Clip contract: Mi-Go, Fungus from Yuggoth
 
-God id `migo`, 1.5 m, target `heightPx` 231. Body plan: upright winged crab (`.gamegen/clay/lib/crab.js`).
-Model `.gamegen/clay/migo.model.js`; root `body` has the staging turn `[0, -0.6, 0]` (three-quarter staging).
+God id `migo`, 1.5 m, target `heightPx` 231. Body plan: upright winged crab (`art/clay/lib/crab.js`).
+Model `art/clay/migo.model.js`; root `body` has the staging turn `[0, -0.6, 0]` (three-quarter staging).
 Style: aerial, gadgets, air dash. A spindly, twitchy, buzzing fighter: small fast pincer pokes with the whole body
 lunging behind them (its arms are short), a long front kick, a wing buffet that whips over its head.
 

@@ -1,6 +1,6 @@
 # Clip contract: Father Dagon, Deep One patriarch
 
-Model `.gamegen/clay/dagon.model.js`, body plan biped (`.gamegen/clay/lib/biped.js`). God id `dagon`.
+Model `art/clay/dagon.model.js`, body plan biped (`art/clay/lib/biped.js`). God id `dagon`.
 Height 2.0 m, target `heightPx` 308. Root `body` rest turn `[0, -0.6, 0]` (three-quarter staging).
 Style: rushdown brawler with a swim-dash. Rest pose = the fighting stance (stooped forward, webbed hands by the
 knees, thick fish tail lying on the floor behind him).

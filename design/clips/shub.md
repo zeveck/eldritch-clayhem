@@ -1,7 +1,7 @@
 # Clip contract: Shub-Niggurath, Black Goat of the Woods
 
-God id `shub`, 2.2 m, target `heightPx` 339. Body plan: hoofed mass (`.gamegen/clay/lib/hoofed.js`).
-Model `.gamegen/clay/shub.model.js`; root `body` (pivot at the feet) has the staging turn `[0, -0.6, 0]`.
+God id `shub`, 2.2 m, target `heightPx` 339. Body plan: hoofed mass (`art/clay/lib/hoofed.js`).
+Model `art/clay/shub.model.js`; root `body` (pivot at the feet) has the staging turn `[0, -0.6, 0]`.
 
 **Strikers** (attach points at the tips, exported per frame in each group's sprite JSON):
 

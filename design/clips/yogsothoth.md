@@ -1,7 +1,7 @@
 # Clip contract: Yog-Sothoth, the Gate and the Key
 
-God id `yogsothoth`, 2.2 m, target `heightPx` 339. Body plan: floating cluster (`.gamegen/clay/lib/cluster.js`).
-Model `.gamegen/clay/yogsothoth.model.js` (`meta.floats: true`); root `body` has the staging turn `[0, -0.6, 0]`.
+God id `yogsothoth`, 2.2 m, target `heightPx` 339. Body plan: floating cluster (`art/clay/lib/cluster.js`).
+Model `art/clay/yogsothoth.model.js` (`meta.floats: true`); root `body` has the staging turn `[0, -0.6, 0]`.
 The story's final boss and a playable god (unlock 3).
 
 **Strikers** (bending parts, bones 3; attach points at the tips, exported per frame in each group's sprite JSON):

@@ -1,7 +1,7 @@
 # Clip contract: the King in Yellow
 
-God id `king`, 2.1 m, target `heightPx` 323. Body plan biped (`.gamegen/clay/lib/biped.js`).
-Model `.gamegen/clay/king.model.js`; root `body` (pivot at the feet: skirt, lining, torn over-robe) has the staging
+God id `king`, 2.1 m, target `heightPx` 323. Body plan biped (`art/clay/lib/biped.js`).
+Model `art/clay/king.model.js`; root `body` (pivot at the feet: skirt, lining, torn over-robe) has the staging
 turn `[0, -0.6, 0]` (three-quarter staging).
 
 **Strikers** (attach points at the tips, exported per frame in each group's sprite JSON):

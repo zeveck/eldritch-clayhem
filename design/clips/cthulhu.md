@@ -1,6 +1,6 @@
 # Clip contract: Cthulhu, Dreamer in R'lyeh
 
-Template contract (vertical slice). Model `.gamegen/clay/cthulhu.model.js`, body plan biped (`.gamegen/clay/lib/biped.js`).
+Template contract (vertical slice). Model `art/clay/cthulhu.model.js`, body plan biped (`art/clay/lib/biped.js`).
 Height 2.6 m, target `heightPx` 400. Root `body` rest turn `[0, -0.6, 0]` (three-quarter staging).
 
 **Strikers** (attach points at the tips, exported per frame in each group's sprite JSON):

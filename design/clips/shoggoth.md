@@ -1,7 +1,7 @@
 # Clip contract: Shoggoth
 
-God id `shoggoth`, 1.7 m, target `heightPx` 262. Body plan: blob (`.gamegen/clay/lib/blob.js`).
-Model `.gamegen/clay/shoggoth.model.js`; root `body` has the staging turn `[0, -0.6, 0]`.
+God id `shoggoth`, 1.7 m, target `heightPx` 262. Body plan: blob (`art/clay/lib/blob.js`).
+Model `art/clay/shoggoth.model.js`; root `body` has the staging turn `[0, -0.6, 0]`.
 
 Strikers (attach points): **L** small pseudopod `podSmall` (`Strike_L`), **M** big pseudopod `podBig`
 (`Strike_M`), **H** whole-body slam `dome` (`Strike_H`), **E** eye-studded spike `spike` (`Strike_E`).

@@ -1,7 +1,7 @@
 # Clip contract: Elder Thing, Old One of the Antarctic
 
-God id `elderthing`, 1.9 m, target `heightPx` 293. Body plan: radial (`.gamegen/clay/lib/radial.js`).
-Model `.gamegen/clay/elderthing.model.js`; root `body` (the base hub, floor pivot) has the staging turn `[0, -0.6, 0]`.
+God id `elderthing`, 1.9 m, target `heightPx` 293. Body plan: radial (`art/clay/lib/radial.js`).
+Model `art/clay/elderthing.model.js`; root `body` (the base hub, floor pivot) has the staging turn `[0, -0.6, 0]`.
 Style: technical, defensive, fan wings. The clay puppet stands on a five-armed starfish base; the base hub
 never squashes (its bending base arms can't squash with it): breath, crouch and landings squash the barrel `torso`.
 

@@ -11,7 +11,7 @@
    - #1: Show only the controls for the device in use, not keyboard and controller together (https://github.com/zeveck/eldritch-clayhem/issues/1)
    - #5: The loss animation plays twice at the end of a match (https://github.com/zeveck/eldritch-clayhem/issues/5)
    - #6: Madness should trouble the stronger CPUs, even the boss (https://github.com/zeveck/eldritch-clayhem/issues/6)
-   - #4: The loser falls apart instead of melting (https://github.com/zeveck/eldritch-clayhem/issues/4). Not done yet: it needs the gods' claygen models (`.gamegen/clay/`, not in the repo), which weren't on the machine these fixes were made on.
+   - #4: The loser falls apart instead of melting (https://github.com/zeveck/eldritch-clayhem/issues/4). Not done yet: it needs a new clip per god from the claygen models, whose sources are now in the repo (`art/clay/`). The full-size sprite renders aren't: they stay in `.gamegen/candidates/sprites/` on the original computer, or can be rendered again.
 4. (2026-12-22, change) `Okay, gamegen should now have --online instructions. Let's use them to add online pvp fights as you sugested.`
 5. (2026-12-27, fix) #8: Hits can turn H then E into a Madness attack nobody meant (https://github.com/zeveck/eldritch-clayhem/issues/8)
 

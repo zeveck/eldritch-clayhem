@@ -1,6 +1,6 @@
 # Clip contract: Nyarlathotep, the Crawling Chaos
 
-Model `.gamegen/clay/nyarlathotep.model.js`, body plan biped (`.gamegen/clay/lib/biped.js`; legs have 3 bones,
+Model `art/clay/nyarlathotep.model.js`, body plan biped (`art/clay/lib/biped.js`; legs have 3 bones,
 `plantBody` geometry carries `bones: 3`). Height 2.0 m, target `heightPx` 308. Root `body` rest turn `[0, -0.6, 0]`
 (three-quarter staging). Trickster: fast normals, a teleport, a parry, a projectile.
 
